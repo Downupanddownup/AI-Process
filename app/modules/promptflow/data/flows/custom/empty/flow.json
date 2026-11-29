@@ -5,7 +5,7 @@
   "readonly": false,
   "recipes": {
     "复需求|single": {
-      "content": ["complexity", "question_rules"]
+      "content": ["complexity", "no_modify", "question_rules"]
     },
     "复回复|direct": {
       "content": ["no_modify"]
