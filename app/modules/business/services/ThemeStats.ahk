@@ -142,6 +142,18 @@ FormatStatDurationDays(sec) {
     return days " 天 " hours " 小时"
 }
 
+; 工作日折算：时长 ÷ 8 小时/工作日，一位小数；不足 1 个工作日返回空串。
+; 8 小时是口径不是实现细节——排期与报价里的"人日"通常就是这个数，改这里等于改全项目口径。
+; ⚠ 与 FormatStatDurationDays（自然日 = 24 小时）是两个不同口径，调用方要分开标注。
+FormatStatWorkdays(sec) {
+    hoursPerDay := 8
+    sec := Integer(sec)
+    if (sec < hoursPerDay * 3600) {
+        return ""
+    }
+    return Format("{:.1f}", sec / (hoursPerDay * 3600)) " 工作日（" hoursPerDay " 小时/日）"
+}
+
 ; 数值 → 文本：<1万 千分位；<1亿 按万（3 位有效数字）；否则按亿
 ; 与 PS 侧 Format-FriendlyCount 同规则（AHK 不支持 {:N0}，千分位手写）
 FormatStatCountValue(n) {

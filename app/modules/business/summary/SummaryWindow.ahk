@@ -363,10 +363,14 @@ RenderThemeList() {
 ; 合计行文本：沿用本窗口列里的写法（X.X 时 / 讨N·执N·重N / N万字），保证合计能与上面各行对照。
 ; 天数段与"无统计"段都是条件显示：没有就不出现，不留 0 占位。
 FormatSummaryTotalLine(totals) {
-    text := "合计（自身）：总耗时 " FormatStatDurationSec(totals["roundTotalSec"])
+    text := "合计（自身 · 累计）：总耗时 " FormatStatDurationSec(totals["roundTotalSec"])
     daysText := FormatStatDurationDays(totals["roundTotalSec"])
     if (daysText != "") {
-        text .= " ≈ " daysText
+        text .= " ≈ " daysText "（自然日）"
+    }
+    workdaysText := FormatStatWorkdays(totals["roundTotalSec"])
+    if (workdaysText != "") {
+        text .= " · " workdaysText
     }
     text .= " · 人 " FormatStatDurationSec(totals["humanSec"])
     text .= " / AI " FormatStatDurationSec(totals["aiSec"])

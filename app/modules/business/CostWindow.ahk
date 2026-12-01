@@ -471,10 +471,14 @@ FormatCostTotalLine(totals) {
     text := "合计 " FormatCostDuration(totals["totalSec"])
     daysText := FormatStatDurationDays(totals["totalSec"])
     if (daysText != "") {
-        text .= " ≈ " daysText
+        text .= " ≈ " daysText "（自然日）"
     }
-    text .= "（认知 " FormatCostDuration(totals["cognitionSec"])
-    text .= " / AI " FormatCostDuration(totals["aiSec"]) "）"
+    workdaysText := FormatStatWorkdays(totals["totalSec"])
+    if (workdaysText != "") {
+        text .= " · " workdaysText
+    }
+    text .= " · 认知 " FormatCostDuration(totals["cognitionSec"])
+    text .= " / AI " FormatCostDuration(totals["aiSec"])
     text .= " · 轮次 "
     if (totals["rounds"] = 0) {
         text .= "—"
