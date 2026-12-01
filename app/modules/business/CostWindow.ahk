@@ -79,6 +79,31 @@ global CostColumns := [
     {title: "访问", width: 60, key: "visits", numeric: true}
 ]
 
+; 期内口径的列集：删掉"子主题"（多数行期内为 0），"跨度"改成期内活跃天数
+global CostColumnsPeriod := [
+    {title: "需求", width: 240, key: "name", numeric: false},
+    {title: "项目", width: 150, key: "project", numeric: false},
+    {title: "合计(期内)", width: 96, key: "totalSec", numeric: true},
+    {title: "人(认知·期内)", width: 96, key: "cognitionSec", numeric: true},
+    {title: "AI(期内)", width: 90, key: "aiSec", numeric: true},
+    {title: "轮次(期内)", width: 140, key: "rounds", numeric: true},
+    {title: "字数(轮次口径)", width: 130, key: "humanChars", numeric: true},
+    {title: "文件(期内)", width: 78, key: "files", numeric: true},
+    {title: "天数(期内)", width: 88, key: "activeDays", numeric: true},
+    {title: "最后活动(期内)", width: 120, key: "lastActive", numeric: false},
+    {title: "访问(期内)", width: 78, key: "visits", numeric: true}
+]
+
+; 口径：累计 = 各行取全生命周期 aggregate；期内 = 各行取筛选区间内的轮次汇总
+global CostCaliber := "累计"
+global CostCaliberButtons := []
+global CostActiveColumns := CostColumns
+global CostListViewColumnCount := 12
+
+; 统计口径说明：两套文案，随口径切换（同一句话在两种口径下都成立是不可能的）
+global CostScopeNoteAll := "统计口径：合计 = 当前筛选涉及的顶级主题，各自历史累计（含子主题）之和，不随筛选区间重算。"
+global CostScopeNotePeriod := "统计口径：合计 = 筛选区间内各轮次的认知+AI 之和（含子主题），按轮次发送日归期。"
+
 
 ShowCostWindow(*) {
     global CostGui
@@ -98,6 +123,7 @@ ShowCostWindow(*) {
 CreateCostGui() {
     global CostGui, CostListView, CostStatusText, CostTotalText, CostPathFilterEdit, CostColumns
     global CostFilterButtons, CostDateRangeText, CostScopeNoteText
+    global CostCaliberButtons, CostActiveColumns, CostScopeNoteAll
 
     CostGui := Gui("+Resize +MinSize1200x540", "需求成本")
     CostGui.SetFont("s9", "Microsoft YaHei UI")
@@ -109,6 +135,15 @@ CreateCostGui() {
     CostPathFilterEdit.OnEvent("Change", CostOnFilterChange)
     refreshButton := CostGui.Add("Button", "x+8 ym-1 w60 h24", "刷新")
     refreshButton.OnEvent("Click", CostRefreshClick)
+
+    ; 口径开关：累计（全生命周期）/ 期内（筛选区间内）
+    CostGui.Add("Text", "x+16 ym+3 w40 h18", "口径：")
+    CostCaliberButtons := []
+    for caliberName in ["累计", "期内"] {
+        caliberButton := CostGui.Add("Button", "x+6 ym-1 w60 h24", caliberName)
+        caliberButton.OnEvent("Click", CostOnCaliberClick)
+        CostCaliberButtons.Push(caliberButton)
+    }
 
     ; 第二行：时间范围
     CostFilterButtons := []
@@ -122,18 +157,17 @@ CreateCostGui() {
     }
     CostDateRangeText := CostGui.Add("Text", "x" (xPos + 12) " y40 w300 h18", "")
 
-    ; 统计口径说明：合计按什么范围统计。静态文案，不随筛选变化。
-    CostScopeNoteText := CostGui.Add("Text", "x782 y40 w676 h18"
-        , "统计口径：合计 = 当前筛选涉及的顶级主题，各自历史累计（含子主题）之和，不随筛选区间重算。")
+    ; 统计口径说明：随口径切换（累计 / 期内 的合计含义不同）
+    CostScopeNoteText := CostGui.Add("Text", "x782 y40 w676 h18", CostScopeNoteAll)
 
     titles := []
-    for column in CostColumns {
+    for column in CostActiveColumns {
         titles.Push(column.title)
     }
 
     CostListView := CostGui.Add("ListView", "xm y72 w1470 h542 Grid -Multi", titles)
     index := 1
-    for column in CostColumns {
+    for column in CostActiveColumns {
         CostListView.ModifyCol(index, column.width)
         index += 1
     }
@@ -150,6 +184,7 @@ CreateCostGui() {
     CostGui.Show(Format("w{} h{} x{} y{}", width, height, x, y))
 
     UpdateCostFilterButtonState()
+    UpdateCostCaliberButtonState()
     UpdateCostDateRangeText()
 }
 
@@ -164,6 +199,73 @@ UpdateCostFilterButtonState() {
             continue
         }
         button.Enabled := (button.Text != CostCurrentFilter)
+    }
+}
+
+
+; ============================================================
+; 口径：累计 / 期内
+; ============================================================
+
+CostOnCaliberClick(ctrl, *) {
+    CostSetCaliber(ctrl.Text)
+}
+
+
+CostSetCaliber(caliber) {
+    global CostCaliber
+
+    if (caliber = CostCaliber) {
+        return
+    }
+    CostCaliber := caliber
+    CostSyncListViewColumns()
+    UpdateCostCaliberButtonState()
+    RenderCostList()
+}
+
+
+; 切换列集与列头：只差「子主题」一列（累计第 9 列），其余只改宽度与文字
+CostSyncListViewColumns() {
+    global CostListView, CostCaliber, CostActiveColumns, CostColumns, CostColumnsPeriod
+    global CostListViewColumnCount, CostScopeNoteText, CostScopeNoteAll, CostScopeNotePeriod
+
+    if (CostCaliber = "期内") {
+        CostActiveColumns := CostColumnsPeriod
+        if (CostListViewColumnCount = 12) {
+            CostListView.DeleteCol(9)
+            CostListViewColumnCount := 11
+        }
+    } else {
+        CostActiveColumns := CostColumns
+        if (CostListViewColumnCount = 11) {
+            CostListView.InsertCol(9, "60", "子主题")
+            CostListViewColumnCount := 12
+        }
+    }
+
+    index := 1
+    for column in CostActiveColumns {
+        CostListView.ModifyCol(index, column.width, column.title)
+        index += 1
+    }
+
+    if (CostScopeNoteText) {
+        CostScopeNoteText.Text := (CostCaliber = "期内") ? CostScopeNotePeriod : CostScopeNoteAll
+    }
+}
+
+
+UpdateCostCaliberButtonState() {
+    global CostCaliberButtons, CostCaliber, CostCurrentFilter
+
+    for button in CostCaliberButtons {
+        if (button.Text = "期内") {
+            ; "全部"档没有区间，期内等于全时段且会漏掉无轮次明细的单元，直接不给用
+            button.Enabled := (CostCurrentFilter != "全部") && (CostCaliber != "期内")
+            continue
+        }
+        button.Enabled := (CostCaliber != "累计")
     }
 }
 
@@ -192,7 +294,11 @@ CostOnFilterButtonClick(ctrl, *) {
         return
     }
     CostCurrentFilter := name
+    if (name = "全部" && CostCaliber = "期内") {
+        CostSetCaliber("累计")
+    }
     UpdateCostFilterButtonState()
+    UpdateCostCaliberButtonState()
     UpdateCostDateRangeText()
     RenderCostList()
 }
@@ -303,6 +409,7 @@ CostGuiSize(gui, minMax, width, height) {
 
 RefreshCostRows(*) {
     global CostRows
+    ThemePeriodCost.ClearCache()
     CostRows := ThemeCost.LoadRows()
     RenderCostList()
 }
@@ -321,12 +428,12 @@ CostOnFilterChange(ctrl, *) {
 
 
 CostOnColClick(ctrl, col, *) {
-    global CostColumns, CostSortKey, CostSortDesc
+    global CostActiveColumns, CostSortKey, CostSortDesc
 
-    if (col < 1 || col > CostColumns.Length) {
+    if (col < 1 || col > CostActiveColumns.Length) {
         return
     }
-    column := CostColumns[col]
+    column := CostActiveColumns[col]
     if (CostSortKey = column.key) {
         CostSortDesc := !CostSortDesc
     } else {
@@ -349,39 +456,67 @@ CostOnDoubleClick(ctrl, row, *) {
 
 RenderCostList() {
     global CostListView, CostStatusText, CostTotalText, CostRows, CostVisibleRows
-    global CostPathFilterValue, CostSortKey, CostSortDesc, CostCurrentFilter
-    global CostCustomStart, CostCustomEnd, CostCustomEndIsNow
+    global CostPathFilterValue, CostSortKey, CostSortDesc, CostCurrentFilter, CostCaliber
+    global CostCustomStart, CostCustomEnd, CostCustomEndIsNow, CostActiveColumns
 
     dateRange := GetFilterDateRange(CostCurrentFilter, CostCustomStart, CostCustomEnd, CostCustomEndIsNow)
+    startDay := SubStr(dateRange["startDate"], 1, 10)
+    endDay := SubStr(dateRange["endDate"], 1, 10)
 
-    filtered := []
+    ; 累计：按"主题起止与区间交叠"筛行；期内：行集由"区间内有没有轮次"决定，后者在汇总时才知道
+    candidates := []
     for row in CostRows {
         if (CostPathFilterValue != "" && !InStr(row["path"], CostPathFilterValue)) {
             continue
         }
-        if (!CostRowInRange(row, dateRange)) {
+        if (CostCaliber = "累计" && !CostRowInRange(row, dateRange)) {
             continue
         }
-        filtered.Push(row)
+        candidates.Push(row)
     }
 
-    CostVisibleRows := ThemeCost.SortRows(filtered, CostSortKey, CostSortDesc)
+    viewRows := []
+    gapSec := 0
+    gapUnits := 0
+    mismatchRows := 0
+    if (CostCaliber = "累计") {
+        for row in candidates {
+            viewRows.Push(row)
+        }
+    } else {
+        for row in candidates {
+            totals := ThemePeriodCost.PeriodTotals(row["path"], startDay, endDay)
+            if (!IsObject(totals)) {
+                continue
+            }
+            gapSec += totals["gapSec"]
+            gapUnits += totals["gapUnits"]
+            if (totals["fileMismatch"]) {
+                mismatchRows += 1
+            }
+            ; 区间内没有任何轮次的主题不出现——这正是"这段时间在干什么"的答案
+            if (totals["rounds"] = 0 && totals["totalSec"] <= 0) {
+                continue
+            }
+            viewRows.Push(totals)
+        }
+    }
+
+    ; 排序键可能属于被删掉的列（期内没有"子主题"）
+    if (!CostSortKeyInColumns(CostSortKey)) {
+        CostSortKey := "totalSec"
+        CostSortDesc := true
+    }
+
+    CostVisibleRows := ThemeCost.SortRows(viewRows, CostSortKey, CostSortDesc)
 
     CostListView.Delete()
     for row in CostVisibleRows {
-        CostListView.Add("",
-            row["name"],
-            row["project"],
-            FormatCostDuration(row["totalSec"]),
-            FormatCostDuration(row["cognitionSec"]),
-            FormatCostDuration(row["aiSec"]),
-            FormatCostRounds(row),
-            FormatCostChars(row),
-            row["files"],
-            row["children"],
-            FormatCostSpan(row["spanDays"]),
-            FormatCostActive(row["lastActive"]),
-            row["visits"])
+        cells := []
+        for column in CostActiveColumns {
+            cells.Push(FormatCostCell(row, column.key))
+        }
+        CostListView.Add("", cells*)
     }
 
     order := CostSortDesc ? "降序" : "升序"
@@ -390,20 +525,83 @@ RenderCostList() {
         rangeText := FormatDateRangeText(dateRange)
         statusText .= " · 筛选：" CostCurrentFilter (rangeText != "" ? "（" rangeText "）" : "")
     }
-    statusText .= " · 按「" CostColumnTitle(CostSortKey) "」" order " · 数据为各主题上次统计时间"
+    statusText .= " · 按「" CostColumnTitle(CostSortKey) "」" order
+    if (CostCaliber = "期内") {
+        statusText .= " · 口径：期内（按轮次发送日归期）"
+        if (mismatchRows > 0) {
+            statusText .= " · 文件数口径异常 " mismatchRows " 行"
+        }
+    } else {
+        statusText .= " · 数据为各主题上次统计时间"
+    }
     CostStatusText.Text := statusText
 
     if (CostTotalText) {
-        CostTotalText.Text := (CostVisibleRows.Length = 0)
-            ? "合计 —"
-            : FormatCostTotalLine(ThemeCost.SumRows(CostVisibleRows))
+        totalLabel := (CostCaliber = "期内") ? "合计(期内)" : "合计"
+        if (CostVisibleRows.Length = 0) {
+            CostTotalText.Text := totalLabel " —"
+        } else {
+            totalLine := FormatCostTotalLine(ThemeCost.SumRows(CostVisibleRows), totalLabel, CostCaliber != "期内")
+            if (CostCaliber = "期内" && gapUnits > 0) {
+                totalLine .= " · 另有 " gapUnits " 个单元无轮次明细（" FormatCostDuration(gapSec) "）"
+            }
+            CostTotalText.Text := totalLine
+        }
     }
 }
 
 
+; 一格的值：累计行与期内行的键同名，只有"文件"在期内要处理对账失败
+FormatCostCell(row, key) {
+    switch key {
+        case "name":
+            return row["name"]
+        case "project":
+            return row["project"]
+        case "totalSec":
+            return FormatCostDuration(row["totalSec"])
+        case "cognitionSec":
+            return FormatCostDuration(row["cognitionSec"])
+        case "aiSec":
+            return FormatCostDuration(row["aiSec"])
+        case "rounds":
+            return FormatCostRounds(row)
+        case "humanChars":
+            return FormatCostChars(row)
+        case "files":
+            if (row.Has("fileMismatch") && row["fileMismatch"]) {
+                return "?"
+            }
+            return row["files"]
+        case "children":
+            return row["children"]
+        case "activeDays":
+            return row["activeDays"] " 天"
+        case "spanDays":
+            return FormatCostSpan(row["spanDays"])
+        case "lastActive":
+            return FormatCostActive(row["lastActive"])
+        case "visits":
+            return row["visits"]
+    }
+    return ""
+}
+
+
+CostSortKeyInColumns(key) {
+    global CostActiveColumns
+    for column in CostActiveColumns {
+        if (column.key = key) {
+            return true
+        }
+    }
+    return false
+}
+
+
 CostColumnTitle(key) {
-    global CostColumns
-    for column in CostColumns {
+    global CostActiveColumns
+    for column in CostActiveColumns {
         if (column.key = key) {
             return SubStr(column.title, 1, InStr(column.title, " ") ? InStr(column.title, " ") - 1 : StrLen(column.title))
         }
@@ -467,8 +665,8 @@ FormatCostActive(text) {
 
 ; 合计行文本：键与行键同名，字数直接复用既有格式化函数；计数用共享的千分位函数。
 ; 轮次带 讨/执/建 标签，与列头「轮次 合计·讨/执/建」对应。
-FormatCostTotalLine(totals) {
-    text := "合计 " FormatCostDuration(totals["totalSec"])
+FormatCostTotalLine(totals, label := "合计", withChildren := true) {
+    text := label " " FormatCostDuration(totals["totalSec"])
     daysText := FormatStatDurationDays(totals["totalSec"])
     if (daysText != "") {
         text .= " ≈ " daysText "（自然日）"
@@ -490,7 +688,9 @@ FormatCostTotalLine(totals) {
     }
     text .= " · 字数 " FormatCostChars(totals)
     text .= " · 文件 " AddStatThousandsSep(totals["files"])
-    text .= " · 子主题 " AddStatThousandsSep(totals["children"])
+    if (withChildren) {
+        text .= " · 子主题 " AddStatThousandsSep(totals["children"])
+    }
     text .= " · 访问 " AddStatThousandsSep(totals["visits"])
     return text
 }
@@ -517,7 +717,7 @@ ShowCostDetail(row) {
     }
 
     ownerOption := IsObject(CostGui) ? "+Owner" CostGui.Hwnd " " : ""
-    CostDetailGui := Gui(ownerOption "+ToolWindow", row["name"] " — 成本")
+    CostDetailGui := Gui(ownerOption "+ToolWindow", row["name"] " — 成本（累计口径）")
     CostDetailGui.SetFont("s9", "Microsoft YaHei UI")
     CostDetailGui.OnEvent("Close", CostDetailClose)
 
@@ -684,7 +884,7 @@ UpdateCostMetricRows(node) {
 
     ratio := node["humanChars"] > 0 ? Format("{:.1f}", node["aiChars"] / node["humanChars"]) : "—"
     SetCostMetric(8, FormatStatCountValue(node["humanChars"]) " / " FormatStatCountValue(node["aiChars"]), "人 : AI = 1 : " ratio)
-    SetCostMetric(9, node["files"], "人 " node["humanFiles"] " / AI " node["aiFiles"])
+    SetCostMetric(9, node["humanFiles"] + node["aiFiles"], "人 " node["humanFiles"] " / AI " node["aiFiles"])
 
     SetCostMetric(10, FormatCostSpan(ThemeCost.SpanDays(node["createdAt"], node["lastActiveAt"])), FormatCostActive(node["createdAt"]) " → " FormatCostActive(node["lastActiveAt"]))
 

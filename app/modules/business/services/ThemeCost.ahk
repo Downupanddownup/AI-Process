@@ -74,7 +74,9 @@ class ThemeCost {
             "rounds", roundD + roundE + roundR + roundU,
             "humanChars", ThemeCost.GetNum(data, "aggregate", "humanChars"),
             "aiChars", ThemeCost.GetNum(data, "aggregate", "aiChars"),
-            "files", ThemeCost.GetNum(data, "aggregate", "files"),
+            ; 文件数只算对话产物（人写的需求/回复 + AI 写的版本/实施/已实施），
+            ; 手工放进主题目录的资料不计——否则导一份表结构进来就能让这一列暴增
+            "files", ThemeCost.GetNum(data, "aggregate", "humanFiles") + ThemeCost.GetNum(data, "aggregate", "aiFiles"),
             "children", childCount,
             "spanDays", spanDays,
             "createdAt", createdAt,

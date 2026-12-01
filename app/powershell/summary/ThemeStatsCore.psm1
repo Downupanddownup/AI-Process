@@ -49,14 +49,8 @@ function Get-FileCharCount {
 }
 
 # ---------- 文件分类 ----------
-function Test-HumanFile {
-    param([string]$Name)
-    return ($Name -eq (Get-RequirementFileName) -or $Name -match (Get-ReplyFilePattern))
-}
-function Test-AiFile {
-    param([string]$Name)
-    return ($Name -match (Get-VersionFilePattern) -or $Name -eq (Get-ImplDocFileName) -or $Name -eq (Get-ExecutedFileName))
-}
+# Test-HumanFile / Test-AiFile 已收编到 conventions\DomainConventions.psm1（领域约定单源），
+# 本文件通过第 18 行的 Import-Module 使用它们。
 
 # ---------- 内核入口 ----------
 function Get-ThemeStats {

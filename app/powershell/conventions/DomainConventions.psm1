@@ -147,8 +147,21 @@ function Get-ResultIssueRootName { return $script:ResultIssueRootName }
 function Get-StepsDirName { return $script:StepsDirName }
 function Get-IssueDirPattern { return $script:IssueDirPattern }
 
+# ---------- 对话文件分类（"什么算对话产物"只在这里定义） ----------
+# 与 AHK 侧 DomainConventions.IsDialogFileName 同源：改这里必须同时改那边，
+# 否则需求成本窗口的"文件(期内)"会与累计口径漂移（窗口侧有对账会报 N 行口径异常）。
+function Test-HumanFile {
+    param([string]$Name)
+    return ($Name -eq (Get-RequirementFileName) -or $Name -match (Get-ReplyFilePattern))
+}
+function Test-AiFile {
+    param([string]$Name)
+    return ($Name -match (Get-VersionFilePattern) -or $Name -eq (Get-ImplDocFileName) -or $Name -eq (Get-ExecutedFileName))
+}
+
 Export-ModuleMember -Function Get-MainRoundActionNames, Test-IsMainRoundAction, Test-IsRebuildPathAction, Get-BuildActionFor,
     Get-RoundType, Test-HasNoHumanTime, Test-HasNoInputFile, Get-DefaultSourceFor,
     Get-RequirementFileName, Get-ImplDocFileName, Get-ExecutedFileName, Get-ContextRebuildName,
     Get-DataDirName, Get-VersionFilePattern, Get-ReplyFilePattern,
-    Get-ResultIssueRootName, Get-StepsDirName, Get-IssueDirPattern
+    Get-ResultIssueRootName, Get-StepsDirName, Get-IssueDirPattern,
+    Test-HumanFile, Test-AiFile

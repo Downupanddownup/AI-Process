@@ -33,6 +33,34 @@ class DomainConventions {
     static ReplyFilePattern := "^对v(\d+)的回复\.txt$"
     static IssueDirPattern := "^\d{2}$"
 
+    ; ==== 对话产物（"什么算对话文件"的判定） ====
+    ; ⚠ 与 PS 侧 conventions\DomainConventions.psm1 的 Test-HumanFile / Test-AiFile 同源：
+    ;   改这里必须同时改那边；需求成本窗口的"文件(期内)"依赖这条判定，
+    ;   且会用「扫描数 ≥ aggregate.humanFiles+aiFiles」做运行时对账，漏改会亮口径异常。
+    ; 人的产物：需求.txt、对vN的回复.txt；AI 的产物：vN.md、实施文档.md、已实施.md
+    static DialogFileNamePatterns := 0
+
+    ; 是否为对话产物（不含手工放进主题目录的资料文件）
+    static IsDialogFileName(name) {
+        if (name = "") {
+            return false
+        }
+        if (!IsObject(DomainConventions.DialogFileNamePatterns)) {
+            DomainConventions.DialogFileNamePatterns := [
+                DomainConventions.RequirementFile
+                , DomainConventions.ReplyFilePattern
+                , DomainConventions.VersionFilePattern
+                , DomainConventions.ImplDocFile
+                , DomainConventions.ExecutedFile]
+        }
+        for pattern in DomainConventions.DialogFileNamePatterns {
+            if (RegExMatch(name, pattern)) {
+                return true
+            }
+        }
+        return false
+    }
+
     ; ==== 判定 ====
     ; 版本文件 → 返回版本号；非版本文件返回 0
     static IsVersionFile(name) {

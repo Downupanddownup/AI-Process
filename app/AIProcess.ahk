@@ -52,6 +52,7 @@ global LibDir := AppRoot "\lib"
 #Include %A_ScriptDir%\modules\business\services\ActionGuard.ahk
 #Include %A_ScriptDir%\modules\business\services\ThemeStats.ahk
 #Include %A_ScriptDir%\modules\business\services\ThemeCost.ahk
+#Include %A_ScriptDir%\modules\business\services\ThemePeriodCost.ahk
 ; promptflow 子系统：10.2 起面板要显示流程简称，需要流程库。
 ; 整包引入而不是挑依赖链——#Warn 是静态分析，任何一处类引用缺失都会在启动时报，
 ; 手工挑必然漏（PromptFlow 引用 BlockLibrary、BlockLibrary 引用 PromptBlock…）。
