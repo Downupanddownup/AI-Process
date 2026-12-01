@@ -21,13 +21,11 @@ global CostSortKey := "lastActive"
 global CostSortDesc := true
 
 ; 时间范围筛选：名称 / 自定义起止 / 是否至今
-global CostCurrentFilter := "全部"
-global CostCustomStart := ""
-global CostCustomEnd := ""
-global CostCustomEndIsNow := true
+global CostTimeSel := TimeSelection()
+global CostShiftButtons := []
 global CostFilterButtons := []
 global CostDateRangeText := ""
-global CostFilterNames := ["全部", "今天", "本周", "上周", "本月", "上月", "本季", "本年", "自定义"]
+global CostFilterNames := ["全部", "今天", "本周", "本月", "本季", "本年", "自定义"]
 
 global CostDetailGui := ""
 global CostDetailTree := ""
@@ -123,7 +121,7 @@ ShowCostWindow(*) {
 CreateCostGui() {
     global CostGui, CostListView, CostStatusText, CostTotalText, CostPathFilterEdit, CostColumns
     global CostFilterButtons, CostDateRangeText, CostScopeNoteText
-    global CostCaliberButtons, CostActiveColumns, CostScopeNoteAll
+    global CostCaliberButtons, CostActiveColumns, CostScopeNoteAll, CostShiftButtons
 
     CostGui := Gui("+Resize +MinSize1200x540", "需求成本")
     CostGui.SetFont("s9", "Microsoft YaHei UI")
@@ -155,10 +153,19 @@ CreateCostGui() {
         CostFilterButtons.Push(filterButton)
         xPos += buttonWidth + 4
     }
-    CostDateRangeText := CostGui.Add("Text", "x" (xPos + 12) " y40 w300 h18", "")
+    ; 翻页：◀ ▶ 回到现在（单位跟随档位；「全部」「自定义」下置灰）
+    prevButton := CostGui.Add("Button", "x+6 y36 w34 h22", "◀")
+    prevButton.OnEvent("Click", CostOnPrevPeriod)
+    nextButton := CostGui.Add("Button", "x+4 y36 w34 h22", "▶")
+    nextButton.OnEvent("Click", CostOnNextPeriod)
+    resetButton := CostGui.Add("Button", "x+4 y36 w84 h22", "回到现在")
+    resetButton.OnEvent("Click", CostOnResetPeriod)
+    CostShiftButtons := [prevButton, nextButton, resetButton]
+
+    CostDateRangeText := CostGui.Add("Text", "x+10 y40 w420 h18", "")
 
     ; 统计口径说明：随口径切换（累计 / 期内 的合计含义不同）
-    CostScopeNoteText := CostGui.Add("Text", "x782 y40 w676 h18", CostScopeNoteAll)
+    CostScopeNoteText := CostGui.Add("Text", "x900 y40 w560 h18", CostScopeNoteAll)
 
     titles := []
     for column in CostActiveColumns {
@@ -190,7 +197,7 @@ CreateCostGui() {
 
 
 UpdateCostFilterButtonState() {
-    global CostFilterButtons, CostCurrentFilter
+    global CostFilterButtons, CostTimeSel
 
     for button in CostFilterButtons {
         ; 「自定义」是打开对话框的入口，不是档位：不置灰，否则自定义区间生效后再也打不开。
@@ -198,7 +205,7 @@ UpdateCostFilterButtonState() {
             button.Enabled := true
             continue
         }
-        button.Enabled := (button.Text != CostCurrentFilter)
+        button.Enabled := (button.Text != CostTimeSel.Preset())
     }
 }
 
@@ -257,12 +264,14 @@ CostSyncListViewColumns() {
 
 
 UpdateCostCaliberButtonState() {
-    global CostCaliberButtons, CostCaliber, CostCurrentFilter
+    global CostCaliberButtons, CostCaliber, CostTimeSel
+
+    UpdateCostShiftButtonState()
 
     for button in CostCaliberButtons {
         if (button.Text = "期内") {
             ; "全部"档没有区间，期内等于全时段且会漏掉无轮次明细的单元，直接不给用
-            button.Enabled := (CostCurrentFilter != "全部") && (CostCaliber != "期内")
+            button.Enabled := (CostTimeSel.Preset() != "全部") && (CostCaliber != "期内")
             continue
         }
         button.Enabled := (CostCaliber != "累计")
@@ -271,29 +280,75 @@ UpdateCostCaliberButtonState() {
 
 
 UpdateCostDateRangeText() {
-    global CostDateRangeText, CostCurrentFilter, CostCustomStart, CostCustomEnd, CostCustomEndIsNow
+    global CostDateRangeText, CostTimeSel
 
     if (!CostDateRangeText) {
         return
     }
-    if (CostCurrentFilter = "全部") {
+    if (CostTimeSel.Preset() = "全部") {
         CostDateRangeText.Text := ""
         return
     }
-    range := GetFilterDateRange(CostCurrentFilter, CostCustomStart, CostCustomEnd, CostCustomEndIsNow)
-    CostDateRangeText.Text := FormatDateRangeText(range)
+    range := CostTimeSel.Range()
+    text := FormatDateRangeText(range)
+    if (range["label"] != CostTimeSel.Preset()) {
+        text .= "（" range["label"] "）"
+    }
+    CostDateRangeText.Text := text
+}
+
+
+; 翻页：偏移 ±1；可用性见 UpdateCostShiftButtonState
+CostOnPrevPeriod(*) {
+    global CostTimeSel
+    CostTimeSel.ShiftBack()
+    UpdateCostDateRangeText()
+    UpdateCostShiftButtonState()
+    RenderCostList()
+}
+
+
+CostOnNextPeriod(*) {
+    global CostTimeSel
+    CostTimeSel.ShiftForward()
+    UpdateCostDateRangeText()
+    UpdateCostShiftButtonState()
+    RenderCostList()
+}
+
+
+; 回到"本单位本位"：上周→本周、上月→本月，偏移归零
+CostOnResetPeriod(*) {
+    global CostTimeSel
+    CostTimeSel.Reset()
+    UpdateCostFilterButtonState()
+    UpdateCostDateRangeText()
+    UpdateCostShiftButtonState()
+    RenderCostList()
+}
+
+
+UpdateCostShiftButtonState() {
+    global CostShiftButtons, CostTimeSel
+
+    if (CostShiftButtons.Length < 3) {
+        return
+    }
+    CostShiftButtons[1].Enabled := CostTimeSel.CanShiftBack(TimeRange.MinDay())
+    CostShiftButtons[2].Enabled := CostTimeSel.CanShiftForward()
+    CostShiftButtons[3].Enabled := (TimeRange.UnitOf(CostTimeSel.Preset()) != "")
 }
 
 
 CostOnFilterButtonClick(ctrl, *) {
-    global CostCurrentFilter
+    global CostTimeSel, CostCaliber
 
     name := ctrl.Text
     if (name = "自定义") {
         ShowCostCustomDateDialog()
         return
     }
-    CostCurrentFilter := name
+    CostTimeSel.SelectPreset(name)
     if (name = "全部" && CostCaliber = "期内") {
         CostSetCaliber("累计")
     }
@@ -305,7 +360,7 @@ CostOnFilterButtonClick(ctrl, *) {
 
 
 ShowCostCustomDateDialog() {
-    global CostGui, CostCustomStart, CostCustomEnd, CostCustomEndIsNow
+    global CostGui, CostTimeSel
 
     dialog := Gui("+Owner" CostGui.Hwnd " +ToolWindow", "自定义时间范围")
     dialog.SetFont("s9", "Microsoft YaHei UI")
@@ -320,17 +375,17 @@ ShowCostCustomDateDialog() {
     nowCtrl := dialog.Add("CheckBox", "x+8 yp w60", "至今")
 
     try {
-        if (CostCustomStart != "") {
-            startCtrl.Value := CostCustomStart
+        if (CostTimeSel.CustomStart != "") {
+            startCtrl.Value := CostTimeSel.CustomStart
         }
     }
     try {
-        if (CostCustomEnd != "") {
-            endCtrl.Value := CostCustomEnd
+        if (CostTimeSel.CustomEnd != "") {
+            endCtrl.Value := CostTimeSel.CustomEnd
         }
     }
-    nowCtrl.Value := CostCustomEndIsNow ? 1 : 0
-    endCtrl.Enabled := !CostCustomEndIsNow
+    nowCtrl.Value := CostTimeSel.CustomEndIsNow ? 1 : 0
+    endCtrl.Enabled := !CostTimeSel.CustomEndIsNow
     nowCtrl.OnEvent("Click", (*) => endCtrl.Enabled := nowCtrl.Value != 1)
 
     okButton := dialog.Add("Button", "xm y+12 w70 h24 Default", "确定")
@@ -344,17 +399,15 @@ ShowCostCustomDateDialog() {
 
 
 ApplyCostCustomDate(dialog, startCtrl, endCtrl, nowCtrl) {
-    global CostCurrentFilter, CostCustomStart, CostCustomEnd, CostCustomEndIsNow
+    global CostTimeSel
 
-    CostCurrentFilter := "自定义"
-    CostCustomStart := startCtrl.Value
-    CostCustomEndIsNow := nowCtrl.Value = 1
-    if (!CostCustomEndIsNow) {
-        CostCustomEnd := endCtrl.Value
-    }
+    endIsNow := nowCtrl.Value = 1
+    endValue := endIsNow ? "" : endCtrl.Value
+    CostTimeSel.SetCustomRange(startCtrl.Value, endValue, endIsNow)
     dialog.Destroy()
     UpdateCostFilterButtonState()
     UpdateCostDateRangeText()
+    UpdateCostShiftButtonState()
     RenderCostList()
 }
 
@@ -456,10 +509,10 @@ CostOnDoubleClick(ctrl, row, *) {
 
 RenderCostList() {
     global CostListView, CostStatusText, CostTotalText, CostRows, CostVisibleRows
-    global CostPathFilterValue, CostSortKey, CostSortDesc, CostCurrentFilter, CostCaliber
-    global CostCustomStart, CostCustomEnd, CostCustomEndIsNow, CostActiveColumns
+    global CostPathFilterValue, CostSortKey, CostSortDesc, CostCaliber, CostActiveColumns
+    global CostTimeSel
 
-    dateRange := GetFilterDateRange(CostCurrentFilter, CostCustomStart, CostCustomEnd, CostCustomEndIsNow)
+    dateRange := CostTimeSel.Range()
     startDay := SubStr(dateRange["startDate"], 1, 10)
     endDay := SubStr(dateRange["endDate"], 1, 10)
 
@@ -521,9 +574,9 @@ RenderCostList() {
 
     order := CostSortDesc ? "降序" : "升序"
     statusText := "共 " CostVisibleRows.Length " 个需求"
-    if (CostCurrentFilter != "全部") {
+    if (CostTimeSel.Preset() != "全部") {
         rangeText := FormatDateRangeText(dateRange)
-        statusText .= " · 筛选：" CostCurrentFilter (rangeText != "" ? "（" rangeText "）" : "")
+        statusText .= " · 筛选：" dateRange["label"] (rangeText != "" ? "（" rangeText "）" : "")
     }
     statusText .= " · 按「" CostColumnTitle(CostSortKey) "」" order
     if (CostCaliber = "期内") {

@@ -521,56 +521,9 @@ IsDateInRange(fileDate, dateRange) {
 }
 
 GetFilterDateRange(filterName, customStart, customEnd, endIsNow) {
-    now := A_Now
-    today := FormatTime(now, "yyyy-MM-dd")
-
-    startDate := ""
-    endDate := ""
-
-    switch filterName {
-        case "今天":
-            startDate := today
-            endDate := today
-        case "本周":
-            startDate := GetWeekStart(now)
-            endDate := today
-        case "上周":
-            weekStartTime := DateAdd(DateToTimestamp(GetWeekStart(now)), -7, "Days")
-            lastWeekEnd := DateAdd(weekStartTime, 6, "Days")
-            startDate := FormatTime(weekStartTime, "yyyy-MM-dd")
-            endDate := FormatTime(lastWeekEnd, "yyyy-MM-dd")
-        case "本月":
-            startDate := SubStr(today, 1, 8) "01"
-            endDate := today
-        case "本季":
-            todayNum := FormatTime(now, "yyyyMMdd")
-            month := Integer(SubStr(todayNum, 5, 2))
-            quarter := Ceil(month / 3)
-            startMonth := (quarter - 1) * 3 + 1
-            startDate := SubStr(todayNum, 1, 4) Format("{:02d}", startMonth) "01"
-            endDate := today
-        case "上月":
-            thisMonthStart := SubStr(today, 1, 8) "01"
-            lastMonthEndTime := DateAdd(DateToTimestamp(thisMonthStart), -1, "Days")
-            lastMonthDay := Integer(FormatTime(lastMonthEndTime, "dd"))
-            lastMonthStartTime := DateAdd(lastMonthEndTime, 1 - lastMonthDay, "Days")
-            startDate := FormatTime(lastMonthStartTime, "yyyy-MM-dd")
-            endDate := FormatTime(lastMonthEndTime, "yyyy-MM-dd")
-        case "本年":
-            startDate := SubStr(today, 1, 5) "01-01"
-            endDate := today
-        case "自定义":
-            if (customStart != "") {
-                startDate := FormatTime(customStart, "yyyy-MM-dd")
-            }
-            if (endIsNow) {
-                endDate := today
-            } else if (customEnd != "") {
-                endDate := FormatTime(customEnd, "yyyy-MM-dd")
-            }
-    }
-
-    return Map("startDate", startDate, "endDate", endDate)
+    ; 时段规则已收归 business/services/TimeRange.ahk（单源）；本窗口只做无偏移的转调，
+    ; 待经验总结窗口删除时一并移除。
+    return TimeRange.Resolve(filterName, 0, customStart, customEnd, endIsNow)
 }
 
 DateToTimestamp(dateStr) {
