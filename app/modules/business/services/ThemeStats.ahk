@@ -54,6 +54,31 @@ LoadThemeStats(themePath) {
     return result
 }
 
+; 一组主题统计（每行一份）→ 合计。HasData 为假的行只计数、不参与求和。
+; 键名与 LoadThemeStats 输出一致，合计行可直接复用 FormatStat* 系列。
+; 只做自身口径的加法；"含子主题"的合计是 ThemeCost.SumRows 的事，两者不可互换。
+SumThemeStats(statsList) {
+    totals := Map("roundTotalSec", 0, "humanSec", 0, "aiSec", 0, "humanCognitionSec", 0
+        , "discussion", 0, "execute", 0, "rebuild", 0
+        , "humanChars", 0, "aiChars", 0, "noStats", 0)
+    sumKeys := ["roundTotalSec", "humanSec", "aiSec", "humanCognitionSec"
+        , "discussion", "execute", "rebuild", "humanChars", "aiChars"]
+
+    for stats in statsList {
+        if (!stats.Has("HasData") || !stats["HasData"]) {
+            totals["noStats"] += 1
+            continue
+        }
+        for key in sumKeys {
+            if (stats.Has(key)) {
+                totals[key] += stats[key]
+            }
+        }
+    }
+
+    return totals
+}
+
 ; 单个时长格
 FormatStatDuration(stats, key) {
     if (!stats.Has(key)) {
@@ -100,6 +125,21 @@ FormatStatDurationSec(sec) {
         return Floor(sec / 60) " 分"
     }
     return Format("{:.1f}", sec / 3600) " 时"
+}
+
+; 时长的另一种说法：够 24 小时才给 "X 天 Y 小时"，不够返回空串（调用方据此省掉整段）
+; 与 FormatStatDurationSec 同族：一个给"时分"，一个给"天时"，都只做展示
+FormatStatDurationDays(sec) {
+    sec := Integer(sec)
+    if (sec < 86400) {
+        return ""
+    }
+    days := Floor(sec / 86400)
+    hours := Floor(Mod(sec, 86400) / 3600)
+    if (hours = 0) {
+        return days " 天"
+    }
+    return days " 天 " hours " 小时"
 }
 
 ; 数值 → 文本：<1万 千分位；<1亿 按万（3 位有效数字）；否则按亿

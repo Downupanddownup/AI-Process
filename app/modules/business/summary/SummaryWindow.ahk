@@ -6,6 +6,7 @@
 global SummaryGui := ""
 global SummaryListView := ""
 global SummaryTotalCountText := ""
+global SummaryTotalText := ""
 global SummaryRefreshButton := ""
 global SummaryImportHistoryButton := ""
 global SummaryFilterButtons := ""
@@ -46,7 +47,7 @@ ShowSummaryWindow(*) {
 }
 
 CreateSummaryGui() {
-    global SummaryGui, SummaryListView, SummaryTotalCountText
+    global SummaryGui, SummaryListView, SummaryTotalCountText, SummaryTotalText
     global SummaryRefreshButton, SummaryImportHistoryButton, SummaryFilterButtons, SummaryDateRangeText
 
     SummaryGui := Gui("+Resize +MinSize1290x600", "经验总结")
@@ -109,9 +110,12 @@ CreateSummaryGui() {
     SummaryListView.OnEvent("DoubleClick", SummaryListViewDoubleClick)
     SummaryListView.OnEvent("ItemSelect", SummaryListViewSelect)
 
-    ; 计算窗口尺寸：固定 1290×680，主屏幕居中（列宽合计 1200 ≤ ListView 1250）
+    ; 合计行：当前筛选结果的"自身"口径合计，贴底部
+    SummaryTotalText := SummaryGui.Add("Text", "xm y+8 w1250 h18", "")
+
+    ; 计算窗口尺寸：固定 1290×700，主屏幕居中（列宽合计 1200 ≤ ListView 1250）
     width := 1290
-    height := 680
+    height := 700
     x := Integer((A_ScreenWidth - width) / 2)
     y := Integer((A_ScreenHeight - height) / 2)
     SummaryGui.Show(Format("w{} h{} x{} y{}", width, height, x, y))
@@ -132,14 +136,14 @@ SummaryGuiClose(*) {
 }
 
 SummaryGuiSize(gui, minMax, width, height) {
-    global SummaryListView
+    global SummaryListView, SummaryTotalText
 
     if (minMax = -1 || !SummaryListView) {
         return
     }
 
     topReserved := 70     ; 筛选条件区高度 + 边距（两行）
-    bottomReserved := 20   ; 底部边距
+    bottomReserved := 44   ; 底部边距 + 合计行
     minListHeight := 200
 
     newWidth := width - 40
@@ -149,6 +153,9 @@ SummaryGuiSize(gui, minMax, width, height) {
     }
 
     SummaryListView.Move(10, topReserved, newWidth, newHeight)
+    if (SummaryTotalText) {
+        SummaryTotalText.Move(10, height - 38, newWidth, 18)
+    }
 }
 
 ; ============================================================
@@ -301,7 +308,7 @@ FormatDateRangeText(dateRange) {
 }
 
 RenderThemeList() {
-    global SummaryListView, SummaryTotalCountText, SummaryCurrentFilter
+    global SummaryListView, SummaryTotalCountText, SummaryTotalText, SummaryCurrentFilter
     global SummaryCustomStartDate, SummaryCustomEndDate, SummaryCustomEndIsNow
     global SummaryRowPathMap, SummarySelectedThemePath
 
@@ -324,9 +331,11 @@ RenderThemeList() {
         filteredThemes := pathFiltered
     }
 
+    statsList := []
     for index, theme in filteredThemes {
         projectName := ExtractProjectName(theme.path)
         stats := LoadThemeStats(theme.path)   ; 每行一次：只读通过筛选的主题
+        statsList.Push(stats)
         rowIndex := SummaryListView.Add(, index, theme.name, projectName, theme.lastAccessTime, theme.dirStatus
             , FormatStatDuration(stats, "roundTotalSec")
             , FormatStatHumanAi(stats)
@@ -342,8 +351,38 @@ RenderThemeList() {
         SummaryTotalCountText.Text := "共 " totalCount " 个主题"
     }
 
+    if (SummaryTotalText) {
+        SummaryTotalText.Text := (totalCount = 0)
+            ? "合计（自身）：—"
+            : FormatSummaryTotalLine(SumThemeStats(statsList))
+    }
+
     SummarySelectedThemePath := ""
 }
+
+; 合计行文本：沿用本窗口列里的写法（X.X 时 / 讨N·执N·重N / N万字），保证合计能与上面各行对照。
+; 天数段与"无统计"段都是条件显示：没有就不出现，不留 0 占位。
+FormatSummaryTotalLine(totals) {
+    text := "合计（自身）：总耗时 " FormatStatDurationSec(totals["roundTotalSec"])
+    daysText := FormatStatDurationDays(totals["roundTotalSec"])
+    if (daysText != "") {
+        text .= " ≈ " daysText
+    }
+    text .= " · 人 " FormatStatDurationSec(totals["humanSec"])
+    text .= " / AI " FormatStatDurationSec(totals["aiSec"])
+    text .= " · 认知 " FormatStatDurationSec(totals["humanCognitionSec"])
+    text .= " · 轮次 讨" totals["discussion"] "·执" totals["execute"]
+    if (totals["rebuild"] > 0) {
+        text .= "·重" totals["rebuild"]
+    }
+    text .= " · 人产出 " FormatStatCountValue(totals["humanChars"]) "字"
+    text .= " / AI " FormatStatCountValue(totals["aiChars"]) "字"
+    if (totals["noStats"] > 0) {
+        text .= " · 其中 " totals["noStats"] " 个主题无统计"
+    }
+    return text
+}
+
 
 LoadThemes(dateRange) {
     global AppRoot
