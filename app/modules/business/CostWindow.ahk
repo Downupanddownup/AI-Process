@@ -469,6 +469,10 @@ FormatCostActive(text) {
 ; 轮次带 讨/执/建 标签，与列头「轮次 合计·讨/执/建」对应。
 FormatCostTotalLine(totals) {
     text := "合计 " FormatCostDuration(totals["totalSec"])
+    daysText := FormatCostDurationDays(totals["totalSec"])
+    if (daysText != "") {
+        text .= " ≈ " daysText
+    }
     text .= "（认知 " FormatCostDuration(totals["cognitionSec"])
     text .= " / AI " FormatCostDuration(totals["aiSec"]) "）"
     text .= " · 轮次 "
@@ -485,6 +489,21 @@ FormatCostTotalLine(totals) {
     text .= " · 子主题 " AddStatThousandsSep(totals["children"])
     text .= " · 访问 " AddStatThousandsSep(totals["visits"])
     return text
+}
+
+
+; 时长的另一种说法：够 24 小时才给"X 天 Y 小时"，不够返回空串（调用方据此省掉整段）。
+; 命名避开 days 单字：本文件里 FormatCostSpan 的 days 是"主题跨度天"，与"时长折天"不是一回事。
+FormatCostDurationDays(seconds) {
+    if (seconds < 86400) {
+        return ""
+    }
+    days := Floor(seconds / 86400)
+    hours := Floor(Mod(seconds, 86400) / 3600)
+    if (hours = 0) {
+        return days " 天"
+    }
+    return days " 天 " hours " 小时"
 }
 
 
