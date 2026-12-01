@@ -11,6 +11,8 @@
 global CostGui := ""
 global CostListView := ""
 global CostStatusText := ""
+global CostTotalText := ""
+global CostScopeNoteText := ""
 global CostPathFilterEdit := ""
 global CostPathFilterValue := ""
 global CostRows := []
@@ -94,9 +96,10 @@ ShowCostWindow(*) {
 
 
 CreateCostGui() {
-    global CostGui, CostListView, CostStatusText, CostPathFilterEdit, CostColumns
+    global CostGui, CostListView, CostStatusText, CostTotalText, CostPathFilterEdit, CostColumns
+    global CostFilterButtons, CostDateRangeText, CostScopeNoteText
 
-    CostGui := Gui("+Resize +MinSize1200x520", "需求成本")
+    CostGui := Gui("+Resize +MinSize1200x540", "需求成本")
     CostGui.SetFont("s9", "Microsoft YaHei UI")
     CostGui.OnEvent("Close", CostGuiClose)
     CostGui.OnEvent("Size", CostGuiSize)
@@ -119,12 +122,16 @@ CreateCostGui() {
     }
     CostDateRangeText := CostGui.Add("Text", "x" (xPos + 12) " y40 w300 h18", "")
 
+    ; 统计口径说明：合计按什么范围统计。静态文案，不随筛选变化。
+    CostScopeNoteText := CostGui.Add("Text", "x782 y40 w676 h18"
+        , "统计口径：合计 = 当前筛选涉及的顶级主题，各自历史累计（含子主题）之和，不随筛选区间重算。")
+
     titles := []
     for column in CostColumns {
         titles.Push(column.title)
     }
 
-    CostListView := CostGui.Add("ListView", "xm y72 w1470 h560 Grid -Multi", titles)
+    CostListView := CostGui.Add("ListView", "xm y72 w1470 h542 Grid -Multi", titles)
     index := 1
     for column in CostColumns {
         CostListView.ModifyCol(index, column.width)
@@ -133,10 +140,11 @@ CreateCostGui() {
     CostListView.OnEvent("ColClick", CostOnColClick)
     CostListView.OnEvent("DoubleClick", CostOnDoubleClick)
 
-    CostStatusText := CostGui.Add("Text", "xm y+6 w1000 h18", "")
+    CostStatusText := CostGui.Add("Text", "xm y+6 w1470 h18", "")
+    CostTotalText := CostGui.Add("Text", "xm y+4 w1470 h18", "")
 
     width := 1500
-    height := 700
+    height := 718
     x := Integer((A_ScreenWidth - width) / 2)
     y := Integer((A_ScreenHeight - height) / 2)
     CostGui.Show(Format("w{} h{} x{} y{}", width, height, x, y))
@@ -150,6 +158,11 @@ UpdateCostFilterButtonState() {
     global CostFilterButtons, CostCurrentFilter
 
     for button in CostFilterButtons {
+        ; 「自定义」是打开对话框的入口，不是档位：不置灰，否则自定义区间生效后再也打不开。
+        if (button.Text = "自定义") {
+            button.Enabled := true
+            continue
+        }
         button.Enabled := (button.Text != CostCurrentFilter)
     }
 }
@@ -273,13 +286,14 @@ CostGuiClose(*) {
 
 
 CostGuiSize(gui, minMax, width, height) {
-    global CostListView, CostStatusText
+    global CostListView, CostStatusText, CostTotalText
 
     if (minMax = -1) {
         return
     }
-    CostListView.Move(10, 72, width - 30, height - 124)
-    CostStatusText.Move(10, height - 40, width - 30, 20)
+    CostListView.Move(10, 72, width - 30, height - 142)
+    CostStatusText.Move(10, height - 58, width - 30, 18)
+    CostTotalText.Move(10, height - 38, width - 30, 18)
 }
 
 
@@ -334,7 +348,7 @@ CostOnDoubleClick(ctrl, row, *) {
 
 
 RenderCostList() {
-    global CostListView, CostStatusText, CostRows, CostVisibleRows
+    global CostListView, CostStatusText, CostTotalText, CostRows, CostVisibleRows
     global CostPathFilterValue, CostSortKey, CostSortDesc, CostCurrentFilter
     global CostCustomStart, CostCustomEnd, CostCustomEndIsNow
 
@@ -378,6 +392,12 @@ RenderCostList() {
     }
     statusText .= " · 按「" CostColumnTitle(CostSortKey) "」" order " · 数据为各主题上次统计时间"
     CostStatusText.Text := statusText
+
+    if (CostTotalText) {
+        CostTotalText.Text := (CostVisibleRows.Length = 0)
+            ? "合计 —"
+            : FormatCostTotalLine(ThemeCost.SumRows(CostVisibleRows))
+    }
 }
 
 
@@ -442,6 +462,29 @@ FormatCostActive(text) {
         return "—"
     }
     return SubStr(text, 6, 11)
+}
+
+
+; 合计行文本：键与行键同名，字数直接复用既有格式化函数；计数用共享的千分位函数。
+; 轮次带 讨/执/建 标签，与列头「轮次 合计·讨/执/建」对应。
+FormatCostTotalLine(totals) {
+    text := "合计 " FormatCostDuration(totals["totalSec"])
+    text .= "（认知 " FormatCostDuration(totals["cognitionSec"])
+    text .= " / AI " FormatCostDuration(totals["aiSec"]) "）"
+    text .= " · 轮次 "
+    if (totals["rounds"] = 0) {
+        text .= "—"
+    } else {
+        text .= AddStatThousandsSep(totals["rounds"])
+        text .= "（讨 " AddStatThousandsSep(totals["roundD"])
+        text .= " / 执 " AddStatThousandsSep(totals["roundE"])
+        text .= " / 建 " AddStatThousandsSep(totals["roundR"]) "）"
+    }
+    text .= " · 字数 " FormatCostChars(totals)
+    text .= " · 文件 " AddStatThousandsSep(totals["files"])
+    text .= " · 子主题 " AddStatThousandsSep(totals["children"])
+    text .= " · 访问 " AddStatThousandsSep(totals["visits"])
+    return text
 }
 
 

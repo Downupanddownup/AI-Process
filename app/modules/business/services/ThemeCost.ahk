@@ -119,6 +119,34 @@ class ThemeCost {
         return desc ? -result : result
     }
 
+    ; 合计：把一组成本行按列加总。可加哪些列、怎么加，只在这里写一遍。
+    ; 不可加和的列（跨度、最后活动）不进合计——它们没有加和语义。
+    ; 键名与行键名保持一致，调用方可直接复用 FormatCost* 系列格式化函数。
+    static SumRows(rows) {
+        totals := Map(
+            "totalSec", 0, "cognitionSec", 0, "aiSec", 0,
+            "roundD", 0, "roundE", 0, "roundR", 0, "roundU", 0, "rounds", 0,
+            "humanChars", 0, "aiChars", 0, "files", 0, "children", 0, "visits", 0)
+
+        for row in rows {
+            totals["totalSec"] += row["totalSec"]
+            totals["cognitionSec"] += row["cognitionSec"]
+            totals["aiSec"] += row["aiSec"]
+            totals["roundD"] += row["roundD"]
+            totals["roundE"] += row["roundE"]
+            totals["roundR"] += row["roundR"]
+            totals["roundU"] += row["roundU"]
+            totals["rounds"] += row["rounds"]
+            totals["humanChars"] += row["humanChars"]
+            totals["aiChars"] += row["aiChars"]
+            totals["files"] += row["files"]
+            totals["children"] += row["children"]
+            totals["visits"] += row["visits"]
+        }
+
+        return totals
+    }
+
     ; ==================== 树（弹窗用） ====================
 
     ; 从根统计单元展开成本树；节点带 自身 / 合计 / 返工 / 按天。
