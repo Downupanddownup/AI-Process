@@ -7,7 +7,6 @@ global DomainTreeWindow := ""
 global DomainTreeView := ""
 global DomainTreeNodeByItem := Map()      ; itemId → Map("path", …, "isGroup", …)
 global DomainTreeCurrentItem := 0         ; 建树时记下"当前目录"那个节点；0 = 不在树里
-global DomainTreeSuppressExpand := false
 
 
 ShowDomainTreeWindow(*) {
@@ -42,11 +41,11 @@ CreateDomainTreeWindow() {
     DomainTreeWindow.OnEvent("Close", CloseDomainTreeWindow)
     DomainTreeWindow.OnEvent("Escape", CloseDomainTreeWindow)
 
-    ; -Buttons 去掉节点前的 +/-（口径是「全展开、不存在收缩」）
-    DomainTreeView := DomainTreeWindow.AddTreeView("xm ym w340 h460 -Buttons")
+    ; +/− 保留（口径是「全展开、可收起」）：初始展开仍由建树时统一 Expand 决定，
+    ; 收起交给控件自己，不再挂 ItemExpand 把它展回去
+    DomainTreeView := DomainTreeWindow.AddTreeView("xm ym w340 h460")
     ; 单击 = 只选中 → 不挂 ItemSelect，控件的默认行为就是我们要的
     DomainTreeView.OnEvent("DoubleClick", OnDomainTreeDoubleClick)
-    DomainTreeView.OnEvent("ItemExpand", OnDomainTreeItemExpand)
 }
 
 
@@ -123,6 +122,11 @@ LocateCurrentDirInTree() {
 OnDomainTreeDoubleClick(ctrl, *) {
     global DomainTreeNodeByItem
 
+    ; 双击落在 +/− 上是展开/收起，不是"设目录"——否则点一下收起按钮就会把树关掉
+    if (IsDomainTreeExpandButtonClick(ctrl)) {
+        return
+    }
+
     ; 不依赖回调参数签名：双击必然先完成选中，用 GetSelection() 取节点最稳
     itemId := ctrl.GetSelection()
     if (itemId = 0 || !DomainTreeNodeByItem.Has(itemId)) {
@@ -139,16 +143,22 @@ OnDomainTreeDoubleClick(ctrl, *) {
 }
 
 
-OnDomainTreeItemExpand(ctrl, itemId, *) {
-    global DomainTreeSuppressExpand
-
-    if DomainTreeSuppressExpand {
-        return
+; 双击点是否落在节点前的 +/− 上。
+; 若 +/− 上的双击也会触发 DoubleClick，表现就是"收起一下、树被关掉"——这里先做命中测试：
+; TVM_HITTEST(0x1111) 的 TVHITTESTINFO{pt, flags, hItem}，flags 在偏移 8，
+; TVHT_ONITEMBUTTON = 0x0010（实测 +/− 区 0x0010、标签区 0x0004、缩进区 0x0008）。
+IsDomainTreeExpandButtonClick(ctrl) {
+    pt := Buffer(8, 0)
+    if (!DllCall("GetCursorPos", "Ptr", pt)) {
+        return false
     }
-    ; 「不存在收缩」：被收起就展回去。展开一个已展开的节点是空操作，故不必区分方向。
-    DomainTreeSuppressExpand := true
-    ctrl.Modify(itemId, "Expand")
-    DomainTreeSuppressExpand := false
+    DllCall("ScreenToClient", "Ptr", ctrl.Hwnd, "Ptr", pt)
+
+    hti := Buffer(24, 0)
+    NumPut("Int", NumGet(pt, 0, "Int"), hti, 0)
+    NumPut("Int", NumGet(pt, 4, "Int"), hti, 4)
+    SendMessage(0x1111, 0, hti.Ptr, ctrl)
+    return (NumGet(hti, 8, "UInt") & 0x0010) ? true : false
 }
 
 
