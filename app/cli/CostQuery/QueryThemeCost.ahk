@@ -40,7 +40,7 @@ Main()
 Main() {
     global AppRoot, OutPath
 
-    OutPath := A_Temp "\AIProcess-Cost\latest.md"
+    OutPath := ResolveOutPath("")
 
     AppRoot := ResolveAppRoot()
     if (AppRoot = "") {
@@ -53,8 +53,11 @@ Main() {
         Fail("参数错误：" e.Message, 1, true)
     }
 
-    if (query["out"] != "") {
-        OutPath := query["out"]
+    OutPath := ResolveOutPath(query["out"])
+    if (DirExist(OutPath)) {
+        badPath := OutPath
+        OutPath := A_Temp "\AIProcess-Cost-latest.md"
+        Fail("产物路径是个目录：" badPath, 1)
     }
 
     if (query["help"]) {
@@ -835,11 +838,41 @@ ToNum(value) {
 }
 
 
+; 产物路径：空 → 临时目录固定名；相对 → 临时目录下（不跟当前目录走，否则会往主题目录里丢文件）；绝对 → 原样。
+ResolveOutPath(raw) {
+    name := Trim(raw)
+    if (name = "") {
+        return A_Temp "\AIProcess-Cost\latest.md"
+    }
+    if (RegExMatch(name, "^[A-Za-z]:[\\/]") || SubStr(name, 1, 2) = "\\") {
+        return name
+    }
+    return A_Temp "\AIProcess-Cost\" name
+}
+
+
+; 路径是否落在项目根内（AppRoot 的上一级）。落在里面不拦，只提示——留档是正当用法。
+IsUnderProject(path) {
+    global AppRoot
+
+    projectRoot := RegExReplace(AppRoot, "\\[^\\]+$")
+    if (projectRoot = "" || projectRoot = AppRoot) {
+        return false
+    }
+    prefix := StrLower(NormalizePath(projectRoot)) "\"
+    return InStr(StrLower(NormalizePath(path)), prefix) = 1
+}
+
+
 WriteReport(text) {
     global OutPath
 
+    if (IsUnderProject(OutPath)) {
+        text := "> 产物写在项目内：" OutPath "`n`n" text
+    }
+
     dir := RegExReplace(OutPath, "\\[^\\]+$")
-    if (dir != "" && !DirExist(dir)) {
+    if (dir != "" && dir != OutPath && !DirExist(dir)) {
         try DirCreate(dir)
     }
 
@@ -851,6 +884,7 @@ WriteReport(text) {
         FileAppend(text, OutPath, "UTF-8")
     } catch {
         OutPath := A_Temp "\AIProcess-Cost-latest.md"
+        text := "> 实际写入：" OutPath "（原目标不可写）`n`n" text
         try {
             FileAppend(text, OutPath, "UTF-8")
         }
