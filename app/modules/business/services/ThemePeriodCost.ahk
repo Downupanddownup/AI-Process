@@ -80,6 +80,25 @@ class ThemePeriodCost {
         return totals
     }
 
+    ; 一个主题在区间内"每天一桶"的原始明细（给按天合计用）。
+    ; 与 PeriodTotals 的区别：那边把区间折成一个总数，这边保留每天；桶结构与 RootIndex 的 days 同构。
+    ; 返回 Map(day -> {cog, human, ai, rd, re, rr, ru, hc, ac, lastSend})；无数据返回 ""。
+    static PeriodDays(rootPath, startDay, endDay) {
+        index := ThemePeriodCost.RootIndex(rootPath)
+        if (!IsObject(index)) {
+            return ""
+        }
+
+        sliced := Map()
+        for day, bucket in index["days"] {
+            if (StrCompare(day, startDay) < 0 || StrCompare(day, endDay) > 0) {
+                continue
+            }
+            sliced[day] := bucket
+        }
+        return sliced
+    }
+
     ; 某个路径在区间内被打开的次数据（history/index 记录的 time）
     static CountVisits(path, startDay, endDay) {
         ThemePeriodCost.EnsureVisits()

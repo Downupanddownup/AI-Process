@@ -74,6 +74,7 @@
 
 - 活动记录（jsonl）+ 每日运行日志，全程可观测。
 - 经验总结：主题时长统计（`stats.json` / `统计.md`，脚本每轮自动生成）、历史主题导入、按时间与路径筛选主题。
+- 需求成本查询：命令行 `app\cli\CostQuery\QueryThemeCost.bat`，给 AI 用的只读入口——把窗口同一批数按裸值吐成 Markdown（列表 / 单需求明细 / 按天）。用法见 [QueryThemeCost.md](app/cli/CostQuery/QueryThemeCost.md)。
 
 ### 安装与维护
 
