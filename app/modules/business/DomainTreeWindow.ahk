@@ -7,6 +7,7 @@ global DomainTreeWindow := ""
 global DomainTreeView := ""
 global DomainTreeNodeByItem := Map()      ; itemId → Map("path", …, "isGroup", …)
 global DomainTreeCurrentItem := 0         ; 建树时记下"当前目录"那个节点；0 = 不在树里
+global DomainTreeCollapsedDirs := Map()   ; 被收起的目录路径 → true（进程内；关窗不清）
 
 
 ShowDomainTreeWindow(*) {
@@ -16,7 +17,8 @@ ShowDomainTreeWindow(*) {
         return
     }
 
-    ; 重开 = 销毁重建：避开 TreeView 没有 DeleteAll，也顺带清掉上一次的展开与选中态
+    ; 重开 = 销毁重建：避开 TreeView 没有 DeleteAll。
+    ; 展开态由 DomainTreeCollapsedDirs 恢复，选中态由 LocateCurrentDirInTree 重建
     CloseDomainTreeWindow()
     CreateDomainTreeWindow()
     BuildDomainTree(rootDir)
@@ -41,38 +43,44 @@ CreateDomainTreeWindow() {
     DomainTreeWindow.OnEvent("Close", CloseDomainTreeWindow)
     DomainTreeWindow.OnEvent("Escape", CloseDomainTreeWindow)
 
-    ; +/− 保留（口径是「全展开、可收起」）：初始展开仍由建树时统一 Expand 决定，
-    ; 收起交给控件自己，不再挂 ItemExpand 把它展回去
+    ; +/− 保留（口径是「默认展开、可收起」）：初始展开由 ShouldExpandOnOpen 裁决，
+    ; 之后的收起/展开交给用户，只把结果记进 DomainTreeCollapsedDirs
     DomainTreeView := DomainTreeWindow.AddTreeView("xm ym w340 h460")
     ; 单击 = 只选中 → 不挂 ItemSelect，控件的默认行为就是我们要的
     DomainTreeView.OnEvent("DoubleClick", OnDomainTreeDoubleClick)
+    DomainTreeView.OnEvent("ItemExpand", OnDomainTreeExpandChanged)
 }
 
 
 BuildDomainTree(rootDir) {
     global DomainTreeView
 
+    currentDir := GetCurrentDir()
     rootItem := DomainTreeView.Add(DomainTree.LabelFor(rootDir), 0)
     RegisterDomainTreeNode(rootItem, rootDir, false)
 
     for node in DomainTree.ListChildNodes(rootDir) {
-        AddDomainTreeNode(node, rootItem)
+        AddDomainTreeNode(node, rootItem, currentDir)
     }
 
-    DomainTreeView.Modify(rootItem, "Expand")
+    if (ShouldExpandOnOpen(rootDir, currentDir)) {
+        DomainTreeView.Modify(rootItem, "Expand")
+    }
 }
 
 
-AddDomainTreeNode(node, parentItem) {
+AddDomainTreeNode(node, parentItem, currentDir) {
     global DomainTreeView
 
     itemId := DomainTreeView.Add(node["label"], parentItem)
     RegisterDomainTreeNode(itemId, node["path"], node["isGroup"])
 
     for child in node["children"] {
-        AddDomainTreeNode(child, itemId)
+        AddDomainTreeNode(child, itemId, currentDir)
     }
-    DomainTreeView.Modify(itemId, "Expand")
+    if (ShouldExpandOnOpen(node["path"], currentDir)) {
+        DomainTreeView.Modify(itemId, "Expand")
+    }
 }
 
 
@@ -116,6 +124,38 @@ LocateCurrentDirInTree() {
     }
     DomainTreeView.Modify(DomainTreeCurrentItem, "Select")
     DomainTreeView.Modify(DomainTreeCurrentItem, "Vis")
+}
+
+
+; ==== 展开状态记忆（进程内；关窗不清，跨次打开复用）====
+; 只存"被收起"的目录路径：表里没有 = 默认展开。不叫 State——树的真值在控件里，
+; 这里只是"用户希望它怎样"。若将来出现"默认收起"的规则，本表要升成两态。
+
+; 打开需求树时，这个目录要不要展开：
+; 当前目录及其祖先必展开（否则定位落空）；其余默认展开，除非被记过收起。
+ShouldExpandOnOpen(dirPath, currentDir) {
+    global DomainTreeCollapsedDirs
+
+    if (PathsEqual(dirPath, currentDir) || IsPathPrefix(dirPath, currentDir)) {
+        return true
+    }
+    return !DomainTreeCollapsedDirs.Has(dirPath)
+}
+
+
+; 用户点了 +/−：只更新"意图"，不碰控件状态（方向由事件参数给，实测 1=展开 / 0=收起）
+OnDomainTreeExpandChanged(ctrl, itemId, expanded) {
+    global DomainTreeNodeByItem, DomainTreeCollapsedDirs
+
+    if (!DomainTreeNodeByItem.Has(itemId)) {
+        return
+    }
+    dirPath := DomainTreeNodeByItem[itemId]["path"]
+    if (expanded) {
+        DomainTreeCollapsedDirs.Delete(dirPath)
+    } else {
+        DomainTreeCollapsedDirs[dirPath] := true
+    }
 }
 
 
@@ -164,6 +204,7 @@ IsDomainTreeExpandButtonClick(ctrl) {
 
 CloseDomainTreeWindow(*) {
     global DomainTreeWindow, DomainTreeView, DomainTreeNodeByItem, DomainTreeCurrentItem
+    ; 不清 DomainTreeCollapsedDirs：那是用户对展开状态的偏好，跨次打开要复用
 
     if (DomainTreeWindow) {
         DomainTreeWindow.Destroy()
