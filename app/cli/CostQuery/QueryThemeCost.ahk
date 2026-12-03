@@ -390,14 +390,16 @@ SumLineAll(rows) {
 
 
 ScopeNotePeriod() {
-    return "口径：期内 = 区间内轮次（按发送日归日，父只取自身轮次）；"
+    return "口径：合计 = 人时 + 机时（机时可在另一条线上并行，能超过墙钟）；"
+        . "期内 = 区间内轮次（按发送日归日，父只取自身轮次）；"
         . "累计 = 统计快照（全生命周期、含子主题）。期内与累计不可相减："
         . "累计含归不了日的旧单元，也可能落后于统计之后的轮次，两侧都可能偏。"
 }
 
 
 ScopeNoteAll() {
-    return "口径：累计 = 统计快照（全生命周期、含子主题）。"
+    return "口径：合计 = 人时 + 机时（机时可在另一条线上并行，能超过墙钟）；"
+        . "累计 = 统计快照（全生命周期、含子主题）。"
 }
 
 
@@ -616,7 +618,7 @@ BuildCostDaily(rows, query, themeNeedle) {
     dayRows := DailyCostTotals.Build(ThemePathsOf(subset), startDay, endDay)
 
     text := title "`n`n"
-    text .= "口径：期内 = 区间内轮次（按发送日归日）；只列有轮次的天。`n"
+    text .= "口径：期内 = 区间内轮次（按发送日归日）；只列有轮次的天。合计 = 人时 + 机时，双 Agent 时两条线并行，合计会超过墙钟。`n"
     text .= "体检：行 " dayRows.Length " · 范围 " subset.Length " 个需求`n`n"
 
     if (dayRows.Length = 0) {
