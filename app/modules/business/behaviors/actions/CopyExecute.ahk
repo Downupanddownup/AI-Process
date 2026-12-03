@@ -17,10 +17,10 @@ class CopyExecute extends AgentActionBase {
         ; 两条策略都产出结果文档：有实施文档 → 已实施.md，否则 v(N+1).md
         resultName := chain.ResultName()
 
-        ; 步目：依据三档（实施文档 → 最新回复 → 最新版本文档）
+        ; 两条策略共用：依据三档（实施文档 → 最新回复 → 最新版本文档）
         ; 守卫必须在发送前：不满足时提示并保留面板，而不是让拼装抛错后被打包成"执行失败"
-        if (selectedStrategy != "tweak" && chain.StepsSource() = "") {
-            ShowFeedback("步目需要实施文档、最新回复或版本文档作为拆分依据，当前都没有", true)
+        if (chain.StepsSource() = "") {
+            ShowFeedback("执行需要实施文档、最新回复或版本文档作为依据，当前都没有", true)
             this.SkipAutoHide := true  ; 前置校验未通过：不触发自动隐藏
             return
         }

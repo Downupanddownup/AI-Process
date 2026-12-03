@@ -70,11 +70,11 @@ class PromptParamRule {
             return src != "" && FileExist(src) ? src : chain.RequirementPath()
         }
 
-        ; 复执行 步目：三档依据（实施文档 → 最新回复 → 最新版本文档）
+        ; 复执行（改吧 / 步目）：三档依据（实施文档 → 最新回复 → 最新版本文档）
         if (action.Key = "复执行") {
             src := chain.StepsSource()
             if (src = "")
-                throw Error("步目需要实施文档、最新回复或版本文档作为拆分依据，当前都没有")
+                throw Error("执行需要实施文档、最新回复或版本文档作为依据，当前都没有")
             return src
         }
 
