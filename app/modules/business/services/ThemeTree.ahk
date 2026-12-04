@@ -47,6 +47,19 @@ class ThemeTree {
         return nodes
     }
 
+    ; 单个主题（任意层）为根的节点树；03 从主题路径直接进入时用。
+    static ScanNode(themePath) {
+        path := NormalizePath(themePath)
+        SplitPath(path, &name)
+        node := Map(
+            "name", name,
+            "path", path,
+            "level", ThemeTree.LevelOf(path)
+        )
+        node["children"] := ThemeTree.ScanChildren(path)
+        return node
+    }
+
     ; 一个节点的直接子主题：实施步骤\NN-xxx、结果微调\NN，各自递归。
     static ScanChildren(nodePath) {
         children := []
