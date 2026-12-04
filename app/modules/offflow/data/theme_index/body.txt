@@ -1,0 +1,11 @@
+用来了解一个仓库里做过什么；答案指得出出处，没有就说没有。
+
+能做到什么：
+- 知道有哪些仓库。
+- 看一个仓库里有哪些主题、各自什么状态。
+- 看一个主题里有哪些文件、谁接着谁。
+
+如何获取：三个只读工具在 AI Process 项目根下，各有一份说明：
+- 仓库清单：app\cli\QueryRepos\QueryRepos.md
+- 主题属性卡：app\cli\QueryThemes\QueryThemes.md
+- 主题文件清单与读法：app\cli\ThemeManifest\ThemeManifest.md（「读法」一节）
