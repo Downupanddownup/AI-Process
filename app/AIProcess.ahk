@@ -109,7 +109,11 @@ global LibDir := AppRoot "\lib"
 
 if (!EnsureSingleInstance()) {
     if (HasSetDirArg()) {
-        SendSetDirToExistingInstance(GetSetDirArg())
+        try {
+            SendSetDirToExistingInstance(GetSetDirRequest())
+        } catch Error as err {
+            ShowFeedback(err.Message, true)
+        }
     } else {
         ActivateExistingInstance()
     }
@@ -130,10 +134,12 @@ CreateMainGui()
 UpdateBindButtonState()
 
 if (HasSetDirArg()) {
-    ; 第一个实例被右键菜单启动，处理设目录后继续运行
-    SetActiveWindowId(1)
-    SetCurrentDirAndOpenRequirement(GetSetDirArg())
     StartedFromContextMenu := true
+    try {
+        ApplySetDirRequest(GetSetDirRequest())
+    } catch Error as err {
+        ShowFeedback(err.Message, true)
+    }
 }
 
 RegisterGlobalHotkey()
