@@ -72,7 +72,21 @@ class KnowledgeSelfTest {
         try {
             search := KnowledgeReadService.Search("成本")
             this._Expect(problems, search["count"] = 1 && search["items"][1]["key"] = "theme_cost_query", "只读服务组合检索错误")
-            this._Expect(problems, KnowledgeReadService.Search("", "", "", "disabled")["count"] = 0, "停用查询应返回空结果")
+            expectedDisabled := Map()
+            for item in KnowledgeRepository.ListItems() {
+                if !item.Hidden && item.Status = "disabled" {
+                    expectedDisabled[item.Key] := true
+                }
+            }
+            disabled := KnowledgeReadService.Search("", "", "", "disabled")
+            this._Expect(problems, disabled["count"] = expectedDisabled.Count, "停用查询条数错误")
+            for row in disabled["items"] {
+                this._Expect(problems, row["status"] = "disabled" && expectedDisabled.Has(row["key"]), "停用查询返回异常条目：" row["key"])
+                if expectedDisabled.Has(row["key"]) {
+                    expectedDisabled.Delete(row["key"])
+                }
+            }
+            this._Expect(problems, expectedDisabled.Count = 0, "停用查询遗漏条目")
             show := KnowledgeReadService.Show("report")
             this._Expect(problems, show["body"] = KnowledgeRepository.RenderBody("report"), "只读服务正文渲染不一致")
             reference := KnowledgeReadService.Reference("report")

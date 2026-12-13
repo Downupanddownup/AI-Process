@@ -1,7 +1,1 @@
-{
-  "name": "需求成本查询",
-  "purpose": "查一次需求过程里人和 AI 各花多少时间、产出多少字和文件",
-  "domain": "AI Process",
-  "kind": "技能",
-  "status": "enabled"
-}
+{ "name": "仓库主题检索与需求成本查询", "purpose": "查仓库里做过哪些需求，沿主题文件追溯经过与依据，按需求或日期查看人和 AI 的时间、轮次与产出。可单查，也可结合分析。", "domain": "AI Process", "kind": "技能", "status": "enabled" }

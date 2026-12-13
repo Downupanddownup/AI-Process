@@ -44,7 +44,7 @@ class KnowledgeMaintenance {
             "purpose", source.Purpose,
             "domain", source.Domain,
             "kind", source.Kind,
-            "body", "本知识已合并至「" target.Name "」。目标key：" targetKey "`n目标正文：" KnowledgeRepository.BodyPath(targetKey) "`n"
+            "body", "本知识已合并至「" targetRequest["name"] "」。目标key：" targetKey "`n目标正文：" KnowledgeRepository.BodyPath(targetKey) "`n"
         )
         files.Push(this._WriteItem(sourceKey, sourceRequest, "disabled", targetKey)*)
         KnowledgeMaintenanceLog.Record("merge", [sourceKey, targetKey], "applied")
