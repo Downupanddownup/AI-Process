@@ -1,0 +1,79 @@
+#Requires AutoHotkey v2.0
+
+class KnowledgeSelfTest {
+    static Run() {
+        problems := []
+        general := KnowledgeItem()
+        general.Key := "general"
+        general.Name := "Alpha Report"
+        general.Purpose := "形成报告"
+        general.Domain := "通用"
+        general.Kind := "协作流程"
+        general.Status := "enabled"
+
+        skill := KnowledgeItem()
+        skill.Key := "skill"
+        skill.Name := "仓库检索"
+        skill.Purpose := "定位主题"
+        skill.Domain := "AI Process"
+        skill.Kind := "技能"
+        skill.Status := "enabled"
+
+        disabled := KnowledgeItem()
+        disabled.Key := "disabled"
+        disabled.Name := "旧知识"
+        disabled.Domain := "通用"
+        disabled.Kind := "概念澄清"
+        disabled.Status := "disabled"
+
+        hidden := KnowledgeItem()
+        hidden.Key := "sample"
+        hidden.Name := "样例"
+        hidden.Hidden := true
+        items := [general, skill, disabled, hidden]
+
+        this._Expect(problems, KnowledgeQuery.Filter(items).Length = 2, "默认查询应只返回启用且非隐藏知识")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "", "通用").Length = 1, "归属筛选错误")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "", "", "技能").Length = 1, "性质筛选错误")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "REPORT").Length = 1, "关键词应忽略大小写并匹配名称")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "定位").Length = 1, "关键词应匹配用途")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "", "", "", true).Length = 3, "显式包含停用错误")
+        this._Expect(problems, KnowledgeQuery.Filter(items, "", "", "", true, true).Length = 4, "显式包含隐藏错误")
+        values := KnowledgeQuery.ClassificationValues(items)
+        this._Expect(problems, values["domains"].Length = 2 && values["kinds"].Length = 2, "分类清单应排除停用与隐藏")
+
+        now := "2026-12-13T12:00:00"
+        events := [
+            Map("time", "2026-12-13T10:00:00", "itemKey", "general", "action", "copy_body"),
+            Map("time", "2026-11-14T09:00:00", "itemKey", "general", "action", "copy_reference"),
+            Map("time", "2025-12-20T09:00:00", "itemKey", "general", "action", "copy_body"),
+            Map("time", "2026-12-13T11:00:00", "itemKey", "skill", "action", "copy_reference")
+        ]
+        stats := KnowledgeCopyStats.Calculate(events, now)
+        generalStats := KnowledgeCopyStats.ForKey(stats, "general")
+        this._Expect(problems, generalStats["totalCopies"] = 3, "累计复制统计错误")
+        this._Expect(problems, generalStats["copiesLast30Days"] = 2, "近30天应包含第29天")
+        this._Expect(problems, generalStats["copiesLastYear"] = 3, "近一年统计错误")
+        this._Expect(problems, generalStats["lastCopiedAt"] = "2026-12-13T10:00:00", "最近复制时间错误")
+        this._Expect(problems, KnowledgeCopyStats.ForKey(stats, "missing")["totalCopies"] = 0, "无记录条目应返回零")
+
+        boundaryEvents := [Map("time", "2026-11-13T23:59:59", "itemKey", "general", "action", "copy_body")]
+        boundary := KnowledgeCopyStats.Calculate(boundaryEvents, now)
+        this._Expect(problems, boundary["general"]["copiesLast30Days"] = 0, "第30天前不应计入近30天")
+
+        invalidRejected := false
+        try {
+            KnowledgeCopyStats.Calculate([Map("time", "bad", "itemKey", "general", "action", "copy_body")], now)
+        } catch {
+            invalidRejected := true
+        }
+        this._Expect(problems, invalidRejected, "无效时间必须报错")
+        return problems
+    }
+
+    static _Expect(problems, condition, message) {
+        if !condition {
+            problems.Push("行为自测 / " message)
+        }
+    }
+}

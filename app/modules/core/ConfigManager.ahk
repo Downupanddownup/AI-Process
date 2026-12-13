@@ -90,11 +90,13 @@ EnsureDefaultFiles() {
     if (IniRead(SettingsFile, "Hotkey", "EnableWindow3", "") = "") {
         IniWrite("0", SettingsFile, "Hotkey", "EnableWindow3")
     }
-    if (IniRead(SettingsFile, "Hotkey", "OffflowPanelHotkey", "") = "") {
-        IniWrite("F5", SettingsFile, "Hotkey", "OffflowPanelHotkey")
+    if (IniRead(SettingsFile, "Hotkey", "KnowledgePanelHotkey", "") = "") {
+        legacyHotkey := IniRead(SettingsFile, "Hotkey", "OffflowPanelHotkey", "F5")
+        IniWrite(legacyHotkey, SettingsFile, "Hotkey", "KnowledgePanelHotkey")
     }
-    if (IniRead(SettingsFile, "Hotkey", "EnableOffflowPanelHotkey", "") = "") {
-        IniWrite("1", SettingsFile, "Hotkey", "EnableOffflowPanelHotkey")
+    if (IniRead(SettingsFile, "Hotkey", "EnableKnowledgePanelHotkey", "") = "") {
+        legacyEnabled := IniRead(SettingsFile, "Hotkey", "EnableOffflowPanelHotkey", "1")
+        IniWrite(legacyEnabled, SettingsFile, "Hotkey", "EnableKnowledgePanelHotkey")
     }
 
     ; [Window1] 段
@@ -228,8 +230,8 @@ LoadHotkeyConfig() {
     AppConfig["Window3Hotkey"] := IniRead(SettingsFile, "Hotkey", "Window3Hotkey", "F4")
     AppConfig["EnableWindow2"] := IniRead(SettingsFile, "Hotkey", "EnableWindow2", "0") = "1"
     AppConfig["EnableWindow3"] := IniRead(SettingsFile, "Hotkey", "EnableWindow3", "0") = "1"
-    AppConfig["OffflowPanelHotkey"] := IniRead(SettingsFile, "Hotkey", "OffflowPanelHotkey", "F5")
-    AppConfig["EnableOffflowPanelHotkey"] := IniRead(SettingsFile, "Hotkey", "EnableOffflowPanelHotkey", "1") = "1"
+    AppConfig["KnowledgePanelHotkey"] := IniRead(SettingsFile, "Hotkey", "KnowledgePanelHotkey", "F5")
+    AppConfig["EnableKnowledgePanelHotkey"] := IniRead(SettingsFile, "Hotkey", "EnableKnowledgePanelHotkey", "1") = "1"
 }
 
 ; 加载各窗口会话数据
@@ -303,9 +305,9 @@ SaveEnableWindow3(enabled) {
     SafeIniWrite(enabled ? "1" : "0", SettingsFile, "Hotkey", "EnableWindow3")
 }
 
-SaveEnableOffflowPanelHotkey(enabled) {
+SaveEnableKnowledgePanelHotkey(enabled) {
     global SettingsFile
-    SafeIniWrite(enabled ? "1" : "0", SettingsFile, "Hotkey", "EnableOffflowPanelHotkey")
+    SafeIniWrite(enabled ? "1" : "0", SettingsFile, "Hotkey", "EnableKnowledgePanelHotkey")
 }
 
 ; 确保 INI 文件使用 UTF-16 LE 带 BOM 格式，避免中文乱码

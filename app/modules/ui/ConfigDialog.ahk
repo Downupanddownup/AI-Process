@@ -52,10 +52,10 @@ ShowConfigDialog(*) {
     } else {
         ConfigDialogListView.Add("", "3 号窗", AppConfig["Window3Hotkey"])
     }
-    if (AppConfig["EnableOffflowPanelHotkey"]) {
-        ConfigDialogListView.Add("Check", "流程外提示词面板快捷键", AppConfig["OffflowPanelHotkey"])
+    if (AppConfig["EnableKnowledgePanelHotkey"]) {
+        ConfigDialogListView.Add("Check", "个人知识库面板快捷键", AppConfig["KnowledgePanelHotkey"])
     } else {
-        ConfigDialogListView.Add("", "流程外提示词面板快捷键", AppConfig["OffflowPanelHotkey"])
+        ConfigDialogListView.Add("", "个人知识库面板快捷键", AppConfig["KnowledgePanelHotkey"])
     }
     ConfigDialogListView.ModifyCol(1, 175)
     ConfigDialogListView.ModifyCol(2, 45)
@@ -90,8 +90,8 @@ OnConfigDialogItemCheck(ctrl, itemIndex, checked) {
         SaveEnableWindow3(checked)
     }
     if (itemIndex = 4) {
-        AppConfig["EnableOffflowPanelHotkey"] := checked
-        SaveEnableOffflowPanelHotkey(checked)
+        AppConfig["EnableKnowledgePanelHotkey"] := checked
+        SaveEnableKnowledgePanelHotkey(checked)
     }
 }
 

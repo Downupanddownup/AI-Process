@@ -1,11 +1,8 @@
 #Requires AutoHotkey v2.0
 
-; 热键管理
-
 RegisterGlobalHotkey() {
     global AppConfig
 
-    ; 1 号窗口热键永远注册
     try {
         Hotkey(AppConfig["Window1Hotkey"], ToggleWindow1)
     } catch Error as err {
@@ -13,7 +10,6 @@ RegisterGlobalHotkey() {
         MsgBox("1 号窗口热键注册失败：" AppConfig["Window1Hotkey"] "`n" err.Message, "AIProcess", "Iconx Owner" ownerHwnd)
     }
 
-    ; 2 号窗口热键仅在启用且不冲突时注册
     if (AppConfig["EnableWindow2"]) {
         if (AppConfig["Window1Hotkey"] != AppConfig["Window2Hotkey"]) {
             try {
@@ -25,7 +21,6 @@ RegisterGlobalHotkey() {
         }
     }
 
-    ; 3 号窗口热键仅在启用且不冲突时注册
     if (AppConfig["EnableWindow3"]) {
         if (AppConfig["Window3Hotkey"] != AppConfig["Window1Hotkey"]
             && AppConfig["Window3Hotkey"] != AppConfig["Window2Hotkey"]) {
@@ -38,26 +33,26 @@ RegisterGlobalHotkey() {
         }
     }
 
-    RegisterOffflowPanelHotkey()
+    RegisterKnowledgePanelHotkey()
 }
 
-RegisterOffflowPanelHotkey() {
+RegisterKnowledgePanelHotkey() {
     global AppConfig, MainGui
 
-    if !AppConfig["EnableOffflowPanelHotkey"] {
+    if !AppConfig["EnableKnowledgePanelHotkey"] {
         return
     }
-    if (AppConfig["OffflowPanelHotkey"] = AppConfig["Window1Hotkey"]
-        || AppConfig["OffflowPanelHotkey"] = AppConfig["Window2Hotkey"]
-        || AppConfig["OffflowPanelHotkey"] = AppConfig["Window3Hotkey"]) {
+    if (AppConfig["KnowledgePanelHotkey"] = AppConfig["Window1Hotkey"]
+        || AppConfig["KnowledgePanelHotkey"] = AppConfig["Window2Hotkey"]
+        || AppConfig["KnowledgePanelHotkey"] = AppConfig["Window3Hotkey"]) {
         return
     }
 
     try {
-        Hotkey(AppConfig["OffflowPanelHotkey"], ToggleOffflowPanel)
+        Hotkey(AppConfig["KnowledgePanelHotkey"], ToggleKnowledgePanel)
     } catch Error as err {
         ownerHwnd := MainGui ? MainGui.Hwnd : 0
-        MsgBox("流程外提示词面板热键注册失败：" AppConfig["OffflowPanelHotkey"] "`n" err.Message, "AIProcess", "Iconx Owner" ownerHwnd)
+        MsgBox("个人知识库面板热键注册失败：" AppConfig["KnowledgePanelHotkey"] "`n" err.Message, "AIProcess", "Iconx Owner" ownerHwnd)
     }
 }
 

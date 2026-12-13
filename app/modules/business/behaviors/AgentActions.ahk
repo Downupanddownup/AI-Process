@@ -49,15 +49,15 @@ class AgentActions {
 
     ; 复盘（ai）：答辩 / 技炼 两模式，共用一套实现；沉淀入口复用下拉，动作独立
     static Review(*) {
-        global Review, SettleOffflowPrompt
+        global Review, SettleKnowledgeItem
         if (ReviewModeRegistry.GetSelected() = "settle") {
-            return (SettleOffflowPrompt()).Run()
+            return (SettleKnowledgeItem()).Run()
         }
         return (Review()).Run()
     }
 
-    static SettleOffflowPrompt(*) {
-        global SettleOffflowPrompt
-        return (SettleOffflowPrompt()).Run()
+    static SettleKnowledgeItem(*) {
+        global SettleKnowledgeItem
+        return (SettleKnowledgeItem()).Run()
     }
 }
