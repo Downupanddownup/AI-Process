@@ -23,6 +23,7 @@ global gRenderedMarker := ""
 #Include %A_ScriptDir%\..\modules\knowledge\repository\KnowledgeRepository.ahk
 #Include %A_ScriptDir%\..\modules\knowledge\action\KnowledgeReferenceCopy.ahk
 #Include %A_ScriptDir%\..\modules\knowledge\query\KnowledgeQuery.ahk
+#Include %A_ScriptDir%\..\modules\knowledge\service\KnowledgeReadService.ahk
 #Include %A_ScriptDir%\..\modules\knowledge\usage\KnowledgeCopyLog.ahk
 #Include %A_ScriptDir%\..\modules\knowledge\usage\KnowledgeCopyStats.ahk
 #Include %A_ScriptDir%\..\modules\knowledge\validation\KnowledgeValidator.ahk

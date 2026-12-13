@@ -1,0 +1,7 @@
+{
+  "name": "知识库元能力",
+  "purpose": "让AI以只读方式查看知识库分类、检索与读取知识、生成引用并查询人工复制统计",
+  "domain": "AI Process",
+  "kind": "技能",
+  "status": "enabled"
+}

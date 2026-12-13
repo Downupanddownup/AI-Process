@@ -68,6 +68,27 @@ class KnowledgeSelfTest {
             invalidRejected := true
         }
         this._Expect(problems, invalidRejected, "无效时间必须报错")
+
+        try {
+            search := KnowledgeReadService.Search("成本")
+            this._Expect(problems, search["count"] = 1 && search["items"][1]["key"] = "theme_cost_query", "只读服务组合检索错误")
+            this._Expect(problems, KnowledgeReadService.Search("", "", "", "disabled")["count"] = 0, "停用查询应返回空结果")
+            show := KnowledgeReadService.Show("report")
+            this._Expect(problems, show["body"] = KnowledgeRepository.RenderBody("report"), "只读服务正文渲染不一致")
+            reference := KnowledgeReadService.Reference("report")
+            this._Expect(problems, reference["text"] = KnowledgeReferenceCopy.Build("report"), "只读服务引用与人工复制不一致")
+            classifications := KnowledgeReadService.Classifications()
+            this._Expect(problems, classifications["itemCount"] = KnowledgeQuery.Filter(KnowledgeRepository.ListItems()).Length, "分类清单知识数错误")
+            unknownRejected := false
+            try {
+                KnowledgeReadService.Show("missing_knowledge")
+            } catch {
+                unknownRejected := true
+            }
+            this._Expect(problems, unknownRejected, "未知知识必须明确报错")
+        } catch as e {
+            problems.Push("只读服务自测异常 / " e.Message)
+        }
         return problems
     }
 
