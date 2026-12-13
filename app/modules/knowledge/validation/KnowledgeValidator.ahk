@@ -42,6 +42,17 @@ class KnowledgeValidator {
                 if raw.Has("category") {
                     problems.Push(key " / meta.json / 旧 category 尚未迁移为 domain+kind")
                 }
+                if raw.Has("mergedInto") {
+                    targetKey := _KnowledgeValidatorStr(raw["mergedInto"])
+                    if targetKey = "" || targetKey = key {
+                        problems.Push(key " / meta.json / mergedInto 无效：" targetKey)
+                    } else if !DirExist(KnowledgeRepository.DataRoot "\" targetKey) {
+                        problems.Push(key " / meta.json / mergedInto 目标不存在：" targetKey)
+                    }
+                    if item.Status != "disabled" {
+                        problems.Push(key " / meta.json / 有 mergedInto 的来源必须为 disabled")
+                    }
+                }
             } catch {
                 problems.Push(key " / meta.json / JSON 无法解析")
             }
@@ -107,6 +118,11 @@ class KnowledgeValidator {
             KnowledgeCopyLog.ReadEvents()
         } catch as e {
             problems.Push("logs/copies.jsonl / " e.Message)
+        }
+        try {
+            KnowledgeMaintenanceLog.ReadEvents()
+        } catch as e {
+            problems.Push("logs/maintenance.jsonl / " e.Message)
         }
         return problems
     }

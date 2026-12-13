@@ -16,4 +16,13 @@
 - `app\modules\knowledge\docs\意图与标准.md`
 - `app\modules\knowledge\docs\维护说明.md`
 
-当前入口均为只读。新增、修改、合并、启用、停用和永久删除不在本技能现阶段授权范围内，需等待独立维护能力及人工确认规则落地。
+维护写入入口与只读入口分开。AI必须先在对话中向用户展示目标内容或合并草稿，取得用户执行指令后才能调用；接口调用即执行，不带审批能力。
+
+- 新增：`Create\Create.md`，按完整请求创建知识。
+- 修改：`Update\Update.md`，按完整目标内容修改知识。
+- 合并：`Merge\Merge.md`，用户确认草稿后更新目标，来源停用并指向目标。
+- 启用或停用：`SetStatus\SetStatus.md`，只修改已有知识状态。
+- 永久删除：`Delete\Delete.md`，仅接受已停用知识，必须取得该次删除的单独授权。
+- 维护历史：`History\History.md`，查询维护操作和结果。
+
+写入只检查请求JSON、必填字段、key、状态、删除条件及写后文件完整性。维护事件简单记录在`maintenance.jsonl`，人工复制日志不变。

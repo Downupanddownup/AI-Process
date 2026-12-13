@@ -7,6 +7,7 @@ class KnowledgeItem {
     Domain := ""
     Kind := ""
     Status := ""
+    MergedInto := ""
     HasHidden := false
     HiddenRaw := ""
     Hidden := false
@@ -31,6 +32,7 @@ class KnowledgeItem {
         item.Domain := data.Has("domain") ? _KnowledgeItemStr(data["domain"]) : ""
         item.Kind := data.Has("kind") ? _KnowledgeItemStr(data["kind"]) : ""
         item.Status := data.Has("status") ? _KnowledgeItemStr(data["status"]) : ""
+        item.MergedInto := data.Has("mergedInto") ? _KnowledgeItemStr(data["mergedInto"]) : ""
 
         if data.Has("hidden") {
             item.HasHidden := true
