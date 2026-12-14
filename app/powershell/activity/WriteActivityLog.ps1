@@ -151,6 +151,11 @@ try {
         exit 0
     }
 
+    # 统计按动作名配对，旧动作必须跳过整条记录。临时文件仍由 finally 清理。
+    if (Test-IsHistoryOnlyAction $Action) {
+        return
+    }
+
     # 读属性：原文留一份供失败时记现场；解析结果进 $script:Properties
     if (-not [string]::IsNullOrWhiteSpace($PropertiesFile) -and (Test-Path -Path $PropertiesFile)) {
         $script:RawProperties = [System.IO.File]::ReadAllText($PropertiesFile, [System.Text.Encoding]::UTF8)

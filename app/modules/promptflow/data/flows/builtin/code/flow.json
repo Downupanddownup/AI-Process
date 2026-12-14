@@ -13,15 +13,6 @@
     "复回复|impl": {
       "content": ["impl_four_sections", "impl_principles", "naming_guard", "no_modify", "content_quality"]
     },
-    "质检码|single": {
-      "content": ["quality_check_body", "naming_guard", "no_modify"]
-    },
-    "复盘|defense": {
-      "content": ["defense_body", "no_modify"]
-    },
-    "复盘|tech": {
-      "content": ["review_tech_body", "no_modify"]
-    },
     "复执行|tweak": {
       "content": ["format_doc"]
     },

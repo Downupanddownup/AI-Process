@@ -26,9 +26,6 @@ class VersionChain {
     NextVersion() {
         return this.LatestVersion + 1
     }
-    NextVersionPath() {
-        return DomainConventions.VersionPath(this.Dir, this.NextVersion())
-    }
     ReplyPath(n) {
         return DomainConventions.ReplyPath(this.Dir, n)
     }

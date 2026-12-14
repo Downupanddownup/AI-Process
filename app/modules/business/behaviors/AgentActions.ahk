@@ -40,24 +40,4 @@ class AgentActions {
         global CopyRelations
         return (CopyRelations()).Run()
     }
-
-    ; 质检码（ai）
-    static QualityCheck(*) {
-        global QualityCheck
-        return (QualityCheck()).Run()
-    }
-
-    ; 复盘（ai）：答辩 / 技炼 两模式，共用一套实现；沉淀入口复用下拉，动作独立
-    static Review(*) {
-        global Review, SettleKnowledgeItem
-        if (ReviewModeRegistry.GetSelected() = "settle") {
-            return (SettleKnowledgeItem()).Run()
-        }
-        return (Review()).Run()
-    }
-
-    static SettleKnowledgeItem(*) {
-        global SettleKnowledgeItem
-        return (SettleKnowledgeItem()).Run()
-    }
 }

@@ -13,11 +13,12 @@
 
     动作表（一个动作一行，性格都在这一行里）：
       Kind             Send=发送类动作；Local=本地动作（写日志，但不进轮次统计）
+      HistoryOnly      仅解析旧日志，禁止新增记录（可选，缺省为 false）
       RoundType        本轮的轮次类型；'' = 本表不给（查不到就是没定义）
       NoHumanTime      人耗时恒 0
       NoInputFile      无输入文件（人字数为 0）
       DefaultSource    无 source 时的兜底来源文件（'' = 无兜底）
-      MainRound        是否进"主轮次循环"（日志注入 round-type、统计与配对都按它筛）。
+      MainRound        是否进"主轮次循环"（统计、配对按它筛，写日志先排除 HistoryOnly）。
                        复关系是发送类，但走独立重建路（Get-RebuildRoundRows），故为 false——
                        它若混进主循环会被重复计入（这条是静态对照表查出来的，不是想当然）。
 
@@ -51,11 +52,10 @@ $script:Actions = @(
     @{ Name = '复需求'; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $false; NoInputFile = $false; DefaultSource = $script:RequirementFile }
     @{ Name = '复回复'; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $false; NoInputFile = $false; DefaultSource = '' }
     @{ Name = '复执行'; Kind = 'Send';  MainRound = $true;  RoundType = 'execute';    NoHumanTime = $true;  NoInputFile = $false; DefaultSource = '' }
-    @{ Name = '质检码'; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $true;  NoInputFile = $true;  DefaultSource = '' }
-    # 复盘：出题产 v(N+1).md、评价在下一轮「复回复」，性格与质检码一致（无输入文件，人耗时恒 0）
-    @{ Name = '复盘'; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $true;  NoInputFile = $true;  DefaultSource = '' }
-    # 沉淀：用户补充意图、筛选候选并协商确认，保留人的输入与耗时
-    @{ Name = '沉淀'; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $false; NoInputFile = $false; DefaultSource = $script:RequirementFile }
+    # 历史讨论轮：质检码、复盘无人工输入，沉淀保留输入与耗时。
+    @{ Name = '质检码'; HistoryOnly = $true; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $true;  NoInputFile = $true;  DefaultSource = '' }
+    @{ Name = '复盘'; HistoryOnly = $true; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $true;  NoInputFile = $true;  DefaultSource = '' }
+    @{ Name = '沉淀'; HistoryOnly = $true; Kind = 'Send';  MainRound = $true;  RoundType = 'discussion'; NoHumanTime = $false; NoInputFile = $false; DefaultSource = $script:RequirementFile }
     # 复关系：发送类，但走独立的重建路（Get-RebuildRoundRows 内部派生 rebuild）——RebuildPath 标出它，
     # 那条路本轮的逻辑不动，只是把它的名字也收进来。
     @{ Name = '复关系'; Kind = 'Send';  MainRound = $false; RoundType = 'rebuild';    NoHumanTime = $true;  NoInputFile = $false; DefaultSource = ''; RebuildPath = $true }
@@ -76,6 +76,12 @@ function Get-ActionRow {
 }
 
 # ---------- 动作查询 ----------
+function Test-IsHistoryOnlyAction {
+    param([string]$Name)
+    $a = Get-ActionRow $Name
+    return ($null -ne $a -and $a.ContainsKey('HistoryOnly') -and $a.HistoryOnly)
+}
+
 function Get-MainRoundActionNames {
     # 主轮次循环里的动作清单（统计与配对按它筛；复关系走独立重建路，不在其中）
     return @($script:Actions | Where-Object { $_.MainRound } | ForEach-Object { $_.Name })
@@ -159,7 +165,7 @@ function Test-AiFile {
     return ($Name -match (Get-VersionFilePattern) -or $Name -eq (Get-ImplDocFileName) -or $Name -eq (Get-ExecutedFileName))
 }
 
-Export-ModuleMember -Function Get-MainRoundActionNames, Test-IsMainRoundAction, Test-IsRebuildPathAction, Get-BuildActionFor,
+Export-ModuleMember -Function Test-IsHistoryOnlyAction, Get-MainRoundActionNames, Test-IsMainRoundAction, Test-IsRebuildPathAction, Get-BuildActionFor,
     Get-RoundType, Test-HasNoHumanTime, Test-HasNoInputFile, Get-DefaultSourceFor,
     Get-RequirementFileName, Get-ImplDocFileName, Get-ExecutedFileName, Get-ContextRebuildName,
     Get-DataDirName, Get-VersionFilePattern, Get-ReplyFilePattern,

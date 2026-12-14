@@ -81,7 +81,7 @@ $script:Metrics = @(
     # ============ 轮次计数 ============
     [ordered]@{ Key='rounds.discussion'; Name='讨论轮'; Form='Storage'; Group='轮次计数'; Summed=$true
         Meaning='round-type=discussion 的发送数'
-        Rule='直读日志 round-type；动作表里复需求 / 复回复 / 质检码属之' }
+        Rule='按日志 round-type 统计讨论轮，含历史讨论动作' }
     [ordered]@{ Key='rounds.execute'; Name='执行轮'; Form='Storage'; Group='轮次计数'; Summed=$true
         Meaning='round-type=execute 的发送数'
         Rule='直读日志 round-type；复执行属之' }

@@ -5,10 +5,10 @@
 
 class ActionPolicy {
 
-    ; 英文小写，标识符：direct / impl / tweak / steps_dir / defense / tech / single / auto
+    ; 英文小写，标识符：direct / impl / tweak / steps_dir / single / auto
     Key := ""
 
-    ; 界面与日志原文，与现状一致：实 / 改吧 / 步目 / 答辩 / 技炼；单策略时为空
+    ; 界面与日志原文，与现状一致：实 / 改吧 / 步目；单策略时为空
     Label := ""
 
     ; 开头段模板文件名（相对 data/skeleton/briefs/）

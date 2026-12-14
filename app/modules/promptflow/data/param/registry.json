@@ -22,11 +22,6 @@
     "rule": "chain.nextName",
     "source": "VersionChain.NextVersion()"
   },
-  "nextVersionPath": {
-    "meaning": "下一版文档的绝对路径，用于无输入文件可锚定的动作",
-    "rule": "chain.nextPath",
-    "source": "VersionChain.NextVersionPath()"
-  },
   "resultFilePath": {
     "meaning": "执行结果文档的绝对路径",
     "rule": "chain.resultPath",

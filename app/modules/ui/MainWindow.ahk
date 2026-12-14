@@ -19,14 +19,11 @@ global AgentNameText := ""
 global AgentNameTextHwnd := 0
 global CreateRequirementButton := ""
 global CopyRequirementPromptButton := ""
-global QualityCheckButton := ""
 global CreateReplyButton := ""
 global CopyReplyPromptButton := ""
 global CopyRelationsButton := ""
 global CopyExecuteButton := ""
 global ExecuteStrategyDropdown := ""
-global ReviewButton := ""
-global ReviewModeDropdown := ""
 global MainGui := ""
 global HoverTooltipVisible := false
 
@@ -35,9 +32,8 @@ CreateMainGui() {
     global AgentNameText, AgentNameTextHwnd
     global SetDirectoryButton, ReturnParentButton, CreateIssueButton, NewThemeButton
     global DomainTreeButton
-    global CreateRequirementButton, CopyRequirementPromptButton, QualityCheckButton, CreateReplyButton
+    global CreateRequirementButton, CopyRequirementPromptButton, CreateReplyButton
     global CopyReplyPromptButton, CopyRelationsButton, CopyExecuteButton, ExecuteStrategyDropdown
-    global ReviewButton, ReviewModeDropdown
     actionButtonWidth := 60
     actionButtonHeight := 24
     actionGap := 6
@@ -106,31 +102,7 @@ CreateMainGui() {
     ApplyButtonStyle(DomainTreeButton)
     rowY += actionButtonHeight + actionGap
 
-    ; R3 检查行：质检码 + 复盘 + 复盘／沉淀入口下拉（复盘与「复执行」同列，模式下拉与「改吧」同列）
-    QualityCheckButton := MainGui.AddButton("xm y" rowY " w" actionButtonWidth " h" actionButtonHeight, "质检码")
-    QualityCheckButton.OnEvent("Click", AgentActions.QualityCheck)
-    ApplyButtonStyle(QualityCheckButton)
-
-    ReviewButton := MainGui.AddButton("x+" actionGap " yp w" actionButtonWidth " h" actionButtonHeight, "复盘")
-    ReviewButton.OnEvent("Click", AgentActions.Review)
-    ApplyButtonStyle(ReviewButton)
-
-    windowId := GetActiveWindowId()
-    reviewModeOptions := ReviewModeRegistry.BuildOptions()
-    ReviewModeDropdown := MainGui.AddDropDownList("x+" actionGap " yp w60", reviewModeOptions)
-    ReviewModeDropdown.OnEvent("Change", OnReviewModeChange)
-    reviewModeKey := GetSession(windowId, "ReviewMode")
-    reviewModeIndex := 1
-    for index, mode in ReviewModeRegistry.Modes {
-        if (mode["key"] = reviewModeKey) {
-            reviewModeIndex := index
-            break
-        }
-    }
-    ReviewModeDropdown.Choose(reviewModeIndex)
-    rowY += actionButtonHeight + actionGap
-
-    ; R4 需求行：建需求 + 复需求
+    ; R3 需求行：建需求 + 复需求
     CreateRequirementButton := MainGui.AddButton("xm y" rowY " w" actionButtonWidth " h" actionButtonHeight, "建需求")
     CreateRequirementButton.OnEvent("Click", AgentActions.CreateRequirement)
     ApplyButtonStyle(CreateRequirementButton)
@@ -140,7 +112,7 @@ CreateMainGui() {
     ApplyButtonStyle(CopyRequirementPromptButton)
     rowY += actionButtonHeight + actionGap
 
-    ; R5 回复行：建回复 + 复回复 + ☐实
+    ; R4 回复行：建回复 + 复回复 + ☐实
     CreateReplyButton := MainGui.AddButton("xm y" rowY " w" actionButtonWidth " h" actionButtonHeight, "建回复")
     CreateReplyButton.OnEvent("Click", AgentActions.CreateReply)
     ApplyButtonStyle(CreateReplyButton)
@@ -153,7 +125,7 @@ CreateMainGui() {
     ReplyImplementationTailCheckbox.OnEvent("Click", OnImplementationTailToggle)
     rowY += actionButtonHeight + actionGap
 
-    ; R6 执行行：复关系 + 复执行 + 执行策略下拉
+    ; R5 执行行：复关系 + 复执行 + 执行策略下拉
     CopyRelationsButton := MainGui.AddButton("xm y" rowY " w" actionButtonWidth " h" actionButtonHeight, "复关系")
     CopyRelationsButton.OnEvent("Click", AgentActions.CopyRelations)
     ApplyButtonStyle(CopyRelationsButton)
@@ -165,6 +137,7 @@ CreateMainGui() {
     executeStrategyOptions := ExecuteStrategyRegistry.BuildOptions()
     ExecuteStrategyDropdown := MainGui.AddDropDownList("x+" actionGap " yp w60", executeStrategyOptions)
     ExecuteStrategyDropdown.OnEvent("Change", OnExecuteStrategyChange)
+    windowId := GetActiveWindowId()
     strategyKey := GetSession(windowId, "ExecuteStrategy")
     initialIndex := 1
     for index, strategy in ExecuteStrategyRegistry.Strategies {
@@ -269,7 +242,7 @@ OpenPendingMarkdownIfAny(windowId) {
 }
 
 RefreshMainWindow() {
-    global MainGui, ReplyImplementationTailCheckbox, ExecuteStrategyDropdown, ReviewModeDropdown
+    global MainGui, ReplyImplementationTailCheckbox, ExecuteStrategyDropdown
 
     if (!MainGui) {
         return
@@ -293,17 +266,6 @@ RefreshMainWindow() {
         for index, strategy in ExecuteStrategyRegistry.Strategies {
             if (strategy["key"] = strategyKey) {
                 ExecuteStrategyDropdown.Choose(index)
-                break
-            }
-        }
-    }
-
-    ; 同步复盘模式下拉框
-    if (ReviewModeDropdown) {
-        reviewModeKey := GetSession(windowId, "ReviewMode")
-        for index, mode in ReviewModeRegistry.Modes {
-            if (mode["key"] = reviewModeKey) {
-                ReviewModeDropdown.Choose(index)
                 break
             }
         }
@@ -341,21 +303,17 @@ HandleClose(*) {
 
 
 SetControlsEnabled(enabled) {
-    global CreateRequirementButton, CopyRequirementPromptButton, QualityCheckButton, CreateReplyButton
+    global CreateRequirementButton, CopyRequirementPromptButton, CreateReplyButton
     global CopyReplyPromptButton, CopyRelationsButton, CopyExecuteButton, ExecuteStrategyDropdown, ReplyImplementationTailCheckbox, CreateIssueButton, ReturnParentButton
-    global ReviewButton, ReviewModeDropdown
     global NewThemeButton, BindAgentWindowButton, UnbindAgentWindowButton
     CreateRequirementButton.Enabled := enabled
     CopyRequirementPromptButton.Enabled := enabled
-    QualityCheckButton.Enabled := enabled
     CreateReplyButton.Enabled := enabled
     CopyReplyPromptButton.Enabled := enabled
     ReplyImplementationTailCheckbox.Enabled := enabled
     CopyRelationsButton.Enabled := enabled
     CopyExecuteButton.Enabled := enabled
     ExecuteStrategyDropdown.Enabled := enabled
-    ReviewButton.Enabled := enabled
-    ReviewModeDropdown.Enabled := enabled
     CreateIssueButton.Enabled := enabled
     ReturnParentButton.Enabled := enabled
     NewThemeButton.Enabled := enabled
@@ -418,14 +376,6 @@ OnExecuteStrategyChange(ctrl, *) {
     selectedIndex := ctrl.Value
     if (selectedIndex >= 1 && selectedIndex <= ExecuteStrategyRegistry.Strategies.Length) {
         SetSession(GetActiveWindowId(), "ExecuteStrategy", ExecuteStrategyRegistry.Strategies[selectedIndex]["key"])
-        SaveWindowSession(GetActiveWindowId())
-    }
-}
-
-OnReviewModeChange(ctrl, *) {
-    selectedIndex := ctrl.Value
-    if (selectedIndex >= 1 && selectedIndex <= ReviewModeRegistry.Modes.Length) {
-        SetSession(GetActiveWindowId(), "ReviewMode", ReviewModeRegistry.Modes[selectedIndex]["key"])
         SaveWindowSession(GetActiveWindowId())
     }
 }

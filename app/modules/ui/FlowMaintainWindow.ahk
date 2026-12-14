@@ -397,7 +397,7 @@ OnFMPrivateBlocks(*) {
 
 ; ---- 一键导出（13）----
 
-; 把整套流程的九个组合导成一份 JSON：与人看、与 AI 核对"改完到底长什么样"
+; 把整套流程的全部组合导成一份 JSON：与人看、与 AI 核对"改完到底长什么样"
 ; 导出内容由 PromptExporter 定，这里只管选路径与提示；内置流程也允许导（只读不等于不能看）
 OnFMExport(*) {
     global FMWinCurFlow
@@ -521,7 +521,7 @@ ResolveIssueTarget(issue, flowKey) {
 ; ---- 环境 ----
 
 ; 组合键 → 与面板一致的显示名
-; 面板规则：有 label 就显示 label（答辩/技炼/改吧/步目/实），没有就显示动作名
+; 面板规则：有 label 就显示 label（改吧/步目/实），没有就显示动作名
 ComboDisplayName(comboKey) {
     parts := StrSplit(comboKey, "|")
     if (parts.Length < 2) {

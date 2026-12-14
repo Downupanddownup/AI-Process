@@ -16,8 +16,7 @@ global WindowSessions := Map(
         "AgentName", "",
         "AgentAfterCopyAction", 3,
         "AppendImplementationTail", true,
-        "ExecuteStrategy", "tweak",
-        "ReviewMode", "defense"
+        "ExecuteStrategy", "tweak"
     ),
     2, Map(
         "CurrentDir", "",
@@ -28,8 +27,7 @@ global WindowSessions := Map(
         "AgentName", "",
         "AgentAfterCopyAction", 3,
         "AppendImplementationTail", true,
-        "ExecuteStrategy", "tweak",
-        "ReviewMode", "defense"
+        "ExecuteStrategy", "tweak"
     ),
     3, Map(
         "CurrentDir", "",
@@ -40,8 +38,7 @@ global WindowSessions := Map(
         "AgentName", "",
         "AgentAfterCopyAction", 3,
         "AppendImplementationTail", true,
-        "ExecuteStrategy", "tweak",
-        "ReviewMode", "defense"
+        "ExecuteStrategy", "tweak"
     )
 )
 

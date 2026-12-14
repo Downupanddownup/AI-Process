@@ -1,7 +1,6 @@
 #Requires AutoHotkey v2.0
 
 ; 解析规则表：占位符标识 → 取值方式
-; 十条规则；两条带动作分支（action.input / config.resultTemplate）
 ; 依赖：VersionChain、ContextRebuildManifest、DomainConventions 属内核能力，直接复用
 
 class PromptParamRule {
@@ -16,10 +15,6 @@ class PromptParamRule {
         if (rule = "chain.nextName") {
             chain := VersionChain.Of(env.TopicDir)
             return "v" chain.NextVersion() ".md"
-        }
-        if (rule = "chain.nextPath") {
-            chain := VersionChain.Of(env.TopicDir)
-            return chain.NextVersionPath()
         }
         if (rule = "chain.resultPath") {
             chain := VersionChain.Of(env.TopicDir)
@@ -62,12 +57,6 @@ class PromptParamRule {
         ; 复回复（两条策略）：读最新回复
         if (action.Key = "复回复") {
             return chain.LatestReplyPath()
-        }
-
-        ; 沉淀：用户最新补充意图（最新回复 → 需求）
-        if (action.Key = "沉淀") {
-            src := chain.LatestReplyPath()
-            return src != "" && FileExist(src) ? src : chain.RequirementPath()
         }
 
         ; 复执行（改吧 / 步目）：三档依据（实施文档 → 最新回复 → 最新版本文档）

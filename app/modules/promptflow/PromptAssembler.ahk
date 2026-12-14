@@ -12,7 +12,7 @@ class PromptAssembler {
         return AssemblerEngine.Assemble(actionKey, policyKey, environment)
     }
 
-    ; 九个组合各拼一份，返回 Map(组合键 → 文本)；任一失败即抛错
+    ; 按骨架中的每个组合各拼一份，返回 Map(组合键 → 文本)；任一失败即抛错
     static BuildAll(environment) {
         result := Map()
         for actionKey, policies in Skeleton.Policies {

@@ -3,7 +3,7 @@
 ; 骨架：工具的形状，不可配
 ; 职责：策略清单 + 每个"动作×策略"的段序列 + 参数绑定
 ; 位置：skeleton/ —— 被引擎读的结构数据，改了等于改工具
-; 依据：九份基线的实测段序（02 步）；挂点只定位置，挂什么归 flow.json（04 步）
+; 骨架只定段序与挂点，内容块由 flow.json 指定
 
 class Skeleton {
 
@@ -19,13 +19,6 @@ class Skeleton {
             Map("key", "direct", "label", "", "brief", "reply_direct.txt", "feedback", "回复提示词已复制"),
             Map("key", "impl", "label", "实", "brief", "reply_impl.txt", "feedback", "回复提示词已复制")
         ],
-        "质检码", [
-            Map("key", "single", "label", "", "brief", "quality_check.txt", "feedback", "质检提示词已复制")
-        ],
-        "复盘", [
-            Map("key", "defense", "label", "答辩", "brief", "defense.txt", "feedback", "答辩提示词已复制"),
-            Map("key", "tech", "label", "技炼", "brief", "tech.txt", "feedback", "技炼提示词已复制")
-        ],
         "复执行", [
             Map("key", "tweak", "label", "改吧", "brief", "tweak.txt", "feedback", "改吧提示词已复制"),
             Map("key", "steps_dir", "label", "步目", "brief", "steps_dir.txt", "feedback", "步目提示词已复制")
@@ -34,9 +27,6 @@ class Skeleton {
             ; 两档 brief 由运行规模二选一，不是用户可选
             Map("key", "auto", "label", "", "brief", "context_relation_full.txt",
                 "briefAlt", "context_relation_skeleton.txt", "feedback", "文件关系说明已复制")
-        ],
-        "沉淀", [
-            Map("key", "single", "label", "", "brief", "settle_prefab.txt", "feedback", "沉淀提示词已复制")
         ]
     )
 
@@ -64,26 +54,6 @@ class Skeleton {
             Map("kind", "slot",  "id", "content"),
             Map("kind", "block", "id", "end_open_generated")
         ],
-        ; 质检码：brief → 挂点 → 提问模板 → 打开
-        "质检码|single", [
-            Map("kind", "block", "id", "brief"),
-            Map("kind", "slot",  "id", "content"),
-            Map("kind", "block", "id", "question_format"),
-            Map("kind", "block", "id", "end_open_generated")
-        ],
-        ; 复盘两模式：brief → 挂点 → 提问模板 → 打开
-        "复盘|defense", [
-            Map("kind", "block", "id", "brief"),
-            Map("kind", "slot",  "id", "content"),
-            Map("kind", "block", "id", "question_format"),
-            Map("kind", "block", "id", "end_open_generated")
-        ],
-        "复盘|tech", [
-            Map("kind", "block", "id", "brief"),
-            Map("kind", "slot",  "id", "content"),
-            Map("kind", "block", "id", "question_format"),
-            Map("kind", "block", "id", "end_open_generated")
-        ],
         ; 复执行两策略：brief → 挂点 → 保存即执行（无提问模板）
         "复执行|tweak", [
             Map("kind", "block", "id", "brief"),
@@ -103,12 +73,6 @@ class Skeleton {
             Map("kind", "block", "id", "manifest_block"),
             Map("kind", "slot",  "id", "content"),
             Map("kind", "block", "id", "end_notify")
-        ],
-        "沉淀|single", [
-            Map("kind", "block", "id", "brief"),
-            Map("kind", "slot",  "id", "content"),
-            Map("kind", "block", "id", "question_format"),
-            Map("kind", "block", "id", "end_open_generated")
         ]
     )
 
@@ -116,7 +80,7 @@ class Skeleton {
     ; 段 id → 用到的占位符名。值由占位引擎结合运行环境解释
     ; 块（flow.json 引用的）也在此登记，虽然它们不在 Layouts 里
     static Bindings := Map(
-        "brief",              ["filePath", "nextVersionFile", "nextVersionPath", "scaleSummary", "topicDir"],
+        "brief",              ["filePath", "nextVersionFile", "scaleSummary", "topicDir"],
         "manifest_block",     ["fileManifest"],
         "end_open_generated", ["openMdScript", "windowId"],
         "end_open_fixed",     ["openMdScript", "windowId", "resultFilePath"],
@@ -235,15 +199,13 @@ class Skeleton {
     }
 
     ; 组合键的展示顺序（流程维护窗口中列）：按使用动线定稿——
-    ; 主链 需求→回复→执行，辅助 关系→复盘→质检→沉淀 收尾
+    ; 主链 需求→回复→执行，复关系用于重建上下文
     ; 必须显式给出：Map 枚举是键序不是书写顺序，新增组合不登记就掉出列表
     static ComboDisplayOrder := [
         "复需求|single",
         "复回复|direct", "复回复|impl",
         "复执行|steps_dir", "复执行|tweak",
-        "复关系|auto",
-        "复盘|defense", "复盘|tech",
-        "质检码|single", "沉淀|single"
+        "复关系|auto"
     ]
 
     ; 展示顺序的组合键：定稿顺序在前，漏登记的（新增组合）按 GetAllComboKeys 顺序垫后

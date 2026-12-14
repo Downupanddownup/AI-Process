@@ -12,7 +12,7 @@ class BlockEditor {
     ; 与 meta.json 的 kind 取值一致（配置规范 §3.3）
     static KindValues := [
         "禁止修改", "提问", "复杂度分析", "质量把控",
-        "执行策略", "复盘模式", "结果格式", "内容约束"
+        "执行策略", "结果格式", "内容约束"
     ]
 
     ; 新建块：目录 + meta.json + 空 body.txt；失败整目录删掉

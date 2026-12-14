@@ -8,7 +8,7 @@
       - Test-TargetMatch：target 匹配，支持 "|" 分隔的候选（如 "v5.md|实施文档.md"），精确匹配文件名。
       - Get-TargetRoundInfo：按 target/source 定位本轮；非轮次 md 返回 $null；配对失败返回 matched=$false。
       - Get-FirstTargetNotificationAfter：thisSend 之后第一条同 target 的完成通知。
-      - Get-HumanStartForSend：按发送动作的 source 定位人思考起点（建X）；复执行/质检码 恒无（人耗时 0）。
+      - Get-HumanStartForSend：按发送动作的 source 定位人思考起点（建X）；标记 NoHumanTime 的动作恒无（人耗时 0）。
       - Get-RoundGap：轮间间隔 = 本轮起点 − 此前最近一条完成通知；首轮或无先例通知时为 0。
       - Get-RebuildRoundRows：重建轮（上下文重建完成通知 → 向前配最近一次未被占用的 复关系 发送）；
         人耗时/认知/字数恒 0，无阈值降级，轮间间隔照常；无通知不算一轮。
@@ -88,7 +88,7 @@ function Get-HumanStartForSend {
         [object]$Send
     )
     if (Test-HasNoHumanTime $Send.action) {
-        # 执行类文件（改吧结果 / 已实施.md）与质检码（无输入文件）：human 恒 0
+        # 按动作表的 NoHumanTime 判断：human 恒 0
         return [PSCustomObject]@{ humanStart = $null; humanUnknown = $false }
     }
     # 讨论轮：source 定位人思考段（无 source 时按动作表给的兜底）
@@ -363,7 +363,7 @@ function Get-SendWindows {
 
 # ---------- 人段候选 + 降级：同 source 的每一次 建X，终点 = 本轮真正生效的那次发送 ----------
 # 返回 { sec; excludedSec; excludedCount; pickedStart; unknown }
-#   sec = 0       该动作无人的时间（执行类 / 质检码）
+#   sec = 0       该动作无人的时间（NoHumanTime）
 #   sec = null    定位不到 source 或没有任何 建X（未知，不编造）
 #   sec = <int>   降级后的有效人时长（降档到底时记 0）
 function Get-HumanWindow {
