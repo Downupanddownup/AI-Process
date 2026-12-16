@@ -59,13 +59,14 @@ Invoke-TestEntry $refresh $arg
 $s=(Read-Index).summary
 Assert-Result ((Read-Index).themes[1].activitySource -eq 'missing') '缺统计来源'
 Assert-Result ($s.totalCount -eq 3 -and $s.archivedCount -eq 1 -and $s.knownActivityCount -eq 2 -and $s.latestTopLevelThemes[0] -eq 'A') '全仓范围错误'
-Assert-Result ((Read-Overview).Contains('其余 1 个缺少时间，未参与比较') -and (Read-Overview).Contains('已知最近活动')) '缺统计时须解释比较范围'
+Assert-Result ((Read-Overview).Contains('其余 1 个缺少时间，未参与比较') -and (Read-Overview).Contains('最近一次有记录的主题活动') -and (Read-Overview).Contains('“总跨度”的结束时间') -and (Read-Overview).Contains('“计算时间”表示统计生成时间')) '缺统计时须解释比较范围'
 $before=Measure-Tree $repo
 1..10 | ForEach-Object { Invoke-TestEntry $refresh $arg }
 foreach ($scope in 'all','only','none') {
     Invoke-TestEntry "$app\cli\QueryRepos\QueryRepos.ahk" "--with-activity --archived $scope --out `"$work\$scope.md`""
     $coverage=@{all='2/3';only='1/1';none='1/2'}[$scope]
-    Assert-Result ([IO.File]::ReadAllText("$work\$scope.md").Contains($coverage)) "范围 $scope"
+    $report=[IO.File]::ReadAllText("$work\$scope.md")
+    Assert-Result ($report.Contains($coverage) -and $report.Contains('有活动时间的主题数 / 顶级主题数') -and $report -notmatch '仅自身|只能查到自身记录') "范围 $scope"
 }
 Invoke-TestEntry "$app\cli\QueryThemes\QueryThemes.ahk" "$arg --out `"$work\cards`""
 Assert-Result ((Measure-Tree $repo) -eq $before) '重复发布或只读查询改变文件'
@@ -75,6 +76,12 @@ Invoke-TestEntry $refresh $arg
 $s=(Read-Index).summary
 Assert-Result ($s.latestTopLevelThemes.Count -eq 2 -and $s.selfOnlyCount -eq 1) '并列或回退'
 Assert-Result ((Read-Overview).Contains('并列最晚') -and (Read-Overview).Contains('1 个只能查到顶级主题自身的时间')) '并列和仅自身时间未解释'
+Put-Text $b '{"time":{"lastActiveAt":"2026-12-15 13:14:15"}}'
+Invoke-TestEntry $refresh $arg
+Invoke-TestEntry "$app\cli\QueryRepos\QueryRepos.ahk" "--out `"$work\self.md`""
+$report=[IO.File]::ReadAllText("$work\self.md")
+Assert-Result ($report.Contains('其中 1 个主题只能查到自身记录') -and $report.Contains('B（未归档）（只查到该主题自身的时间') -and $report -notmatch '仅自身') '并列时应指出哪条时间缺少汇总'
+Assert-Result ((Read-Overview) -match '\[B\].*\r?\n  - 只查到该主题自身的时间' -and (Read-Overview) -match '\[A\].*含已汇总的子主题活动') '概览按主题解释来源'
 Put-Text $b '{"aggregate":{"lastActiveAt":"2025-02-30 00:00:00"}}'
 Put-Text $c $older
 $lock=[IO.File]::Open($view,'Open','Read','None')

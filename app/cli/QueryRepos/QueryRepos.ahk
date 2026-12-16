@@ -135,6 +135,7 @@ BuildRepoRows(scope) {
             indexData := RepositoryThemeIndex.Build(root, &counts)
             row.counts := counts
             row.full := indexData["summary"]
+            row.selfOnlyPaths := RepositoryThemeIndex.SelfOnlyPaths(indexData["themes"])
             row.range := scope = "all" ? row.full : RepositoryThemeIndex.Summarize(indexData["themes"], scope)
             if row.range["knownActivityCount"]
                 row.stamp := row.range["lastActiveAt"]
@@ -157,24 +158,32 @@ BuildRepoRows(scope) {
 
 RenderReport(rows, scope) {
     lines := ["# 仓库清单 · 快照 " FormatTime(, "yyyy-MM-dd HH:mm"), ""]
-    lines.Push("活动范围 " scope "。目录列与顶级主题总数均为全仓，时间覆盖为所选范围内有时间数/主题数。仅自身不保证包含子主题。并列项全部列出。")
+    rangeName := Map("all", "全仓（含已归档主题）", "none", "未归档主题", "only", "已归档主题")[scope]
+    lines.Push("活动比较范围为" rangeName "。例如 2/3 表示范围内 3 个顶级主题中有 2 个提供了活动时间，另 1 个未参与比较。")
     lines.Push("")
-    lines.Push("| 名称 | 路径 | 创建时间 | 未归档目录 | 已归档目录 | 顶级总数 | 未归档主题 | 已归档主题 | 时间覆盖 | 仅自身 | 最近活动 | 对应顶级主题（归档状态及相对路径） |")
-    lines.Push("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    lines.Push("最近活动取自主题日志，包含已汇总的子主题活动。时间并列时列出全部对应主题。清单生成时间见标题。目录数和归档分布始终按全仓统计。")
+    lines.Push("")
+    lines.Push("| 名称 | 路径 | 创建时间 | 未归档目录 | 已归档目录 | 顶级总数 | 未归档主题 | 已归档主题 | 有活动时间的主题数 / 顶级主题数 | 最近一次有记录的主题活动 | 对应顶级主题（归档状态及相对路径） |")
+    lines.Push("|---|---|---|---|---|---|---|---|---|---|---|")
     missing := 0
     for row in rows {
         line := "| " row.name " | " row.path " | " row.created " | "
         if (row.problem != "") {
             missing++
-            lines.Push(line "— | — | — | — | — | — | — | — | " row.problem " |")
+            lines.Push(line "— | — | — | — | — | — | — | " row.problem " |")
             continue
         }
         full := row.full, view := row.range
         line .= row.counts[1] " | " row.counts[2] " | " full["totalCount"] " | " full["unarchivedCount"] " | " full["archivedCount"] " | "
-        line .= view["knownActivityCount"] "/" view["totalCount"] " | " view["selfOnlyCount"] " | " RepositoryThemeIndex.ActivityLabel(view) " | "
+        line .= view["knownActivityCount"] "/" view["totalCount"]
+        if view["selfOnlyCount"]
+            line .= "<br>其中 " view["selfOnlyCount"] " 个主题只能查到自身记录，可能遗漏子主题里更晚的活动。"
+        line .= " | " RepositoryThemeIndex.ActivityLabel(view) " | "
         for i, rel in view["latestTopLevelThemes"] {
             SplitPath(rel, &name, &parent)
             line .= (i > 1 ? "<br>" : "") (parent = "" ? rel "（未归档）" : name "（已归档）" rel)
+            if row.selfOnlyPaths.Has(rel)
+                line .= "（只查到该主题自身的时间，子主题活动未知）"
         }
         lines.Push(line (view["knownActivityCount"] ? "" : "—") " |")
     }
@@ -287,7 +296,7 @@ UsageText() {
     text .= "  QueryRepos.bat                   列出全部仓库`n"
     text .= "  QueryRepos.bat --with-activity   兼容旧参数，默认按最近活动降序`n"
     text .= "  QueryRepos.bat --out x.md        指定产物路径`n`n"
-    text .= "--archived all|none|only 筛选活动范围；列出主题数、时间覆盖和最近顶级主题。`n"
+    text .= "--archived all|none|only 筛选活动范围；列出主题数、有活动时间的主题数和最近顶级主题。`n"
     text .= "名称取目录名；目录数只数一级目录，排除归档容器与保留目录。`n"
     text .= "产物缺省 %TEMP%\AIProcess-Repos\latest.md；成败只认产物文件。`n"
     text .= "退出码：0 成功（含 --help）/ 1 参数或运行错误。"

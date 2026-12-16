@@ -36,12 +36,20 @@ class RepositoryThemeIndex {
             "lastActiveAt", latest = "" ? JSON.Null : latest)
     }
 
+    ; 并列主题可能采用不同的时间来源，按相对路径区分同名主题。
+    static SelfOnlyPaths(themes) {
+        paths := Map()
+        for theme in themes
+            if (theme["activitySource"] = "self")
+                paths[theme["relPath"]] := true
+        return paths
+    }
+
     static ActivityLabel(summary) {
         if !summary["totalCount"]
             return "无主题"
         if !summary["knownActivityCount"]
             return "时间未知"
-        partial := summary["selfOnlyCount"] || summary["knownActivityCount"] < summary["totalCount"]
-        return (partial ? "已知最近活动 " : "") summary["lastActiveAt"]
+        return summary["lastActiveAt"]
     }
 }
