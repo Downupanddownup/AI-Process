@@ -1,1 +1,1 @@
-{ "name": "AI Process 自我审视", "purpose": "从 AI Process 的完整功能和真实使用出发，判断模型变强、厂商产品接手或个人需求变化后，哪些工作可以省掉，哪些仍值得自己维护，哪些新困难值得投入。每次留下可独立复查的报告。", "domain": "AI Process", "kind": "协作流程", "status": "enabled" }
+{ "name": "AI Process 自我审视", "purpose": "从 AI Process 的完整功能和真实使用出发，通过分阶段取证、判断和报告协作，判断模型变强、厂商产品接手或个人需求变化后，哪些工作可以省掉、哪些仍值得维护、哪些新困难值得投入；每次审视形成新的可独立复查报告。", "domain": "AI Process", "kind": "协作流程", "status": "enabled" }
