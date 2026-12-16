@@ -3,6 +3,7 @@
 class KnowledgeSelfTest {
     static Run() {
         problems := []
+        this._CheckBodyCopy(problems)
         general := KnowledgeItem()
         general.Key := "general"
         general.Name := "Alpha Report"
@@ -104,6 +105,26 @@ class KnowledgeSelfTest {
             problems.Push("只读服务自测异常 / " e.Message)
         }
         return problems
+    }
+
+    static _CheckBodyCopy(problems) {
+        first := {Id: "a", Name: "甲", HasBody: true, Body: "# 原文`n- A"}
+        second := {Id: "b", Name: "", HasBody: true, Body: "B"}
+        refs := [first, second]
+        body := "见{{ref:b}}，按{{ref:a}}，再见{{ref:b}}。"
+        expected := "见文末细则 1《b》，按文末细则 2《甲》，再见文末细则 1《b》。"
+            . "`n`n---`n`n**细则 1《b》**`n`nB`n`n---`n`n**细则 2《甲》**`n`n# 原文`n- A"
+        this._Expect(problems, KnowledgeBodyCopy.Compose("test", body, refs) == expected, "正文细则顺序、去重或排版错误")
+        this._Expect(problems, KnowledgeBodyCopy.Compose("test", "原文", refs) == "原文", "正文不应附加未引用细则")
+        for invalid in [[], [{Id: "a", HasBody: false}], [{Id: "a", HasBody: true, Body: "`n "}]] {
+            rejected := false
+            try {
+                KnowledgeBodyCopy.Compose("test", "{{ref:a}}", invalid)
+            } catch as e {
+                rejected := InStr(e.Message, "test/a")
+            }
+            this._Expect(problems, rejected, "引用不存在、缺文件或细则为空时应指出 test/a")
+        }
     }
 
     static _Expect(problems, condition, message) {

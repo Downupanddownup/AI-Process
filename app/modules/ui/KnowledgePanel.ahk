@@ -24,7 +24,6 @@ global KnowledgeStatsAvailable := true
 global KnowledgeStatsError := ""
 global KnowledgeCurrentKey := ""
 global KnowledgeCurrentName := ""
-global KnowledgeRenderedBody := ""
 global KnowledgeReferencePaths := []
 global KnowledgeReferenceHasBody := []
 global KnowledgeFiltersReady := false
@@ -286,7 +285,7 @@ OnKnowledgeItemDoubleClick(ctrl, row, *) {
 
 UpdateKnowledgePreview() {
     global KnowledgeList, KnowledgeVisibleItems, KnowledgeCurrentKey, KnowledgeCurrentName
-    global KnowledgeRenderedBody, KnowledgePurposeText, KnowledgePreview
+    global KnowledgePurposeText, KnowledgePreview
     row := KnowledgeList.GetNext(0)
     if row = 0 || row > KnowledgeVisibleItems.Length {
         ClearKnowledgeSelection("请选择知识")
@@ -294,11 +293,11 @@ UpdateKnowledgePreview() {
     }
     item := KnowledgeVisibleItems[row]
     try {
-        KnowledgeRenderedBody := KnowledgeRepository.RenderBody(item.Key)
+        previewBody := KnowledgeRepository.RenderBody(item.Key)
         KnowledgeCurrentKey := item.Key
         KnowledgeCurrentName := item.Name
         KnowledgePurposeText.Value := item.Purpose
-        KnowledgePreview.Value := KnowledgeRenderedBody
+        KnowledgePreview.Value := previewBody
         RefreshKnowledgeReferences(item.Key)
         RefreshKnowledgeSelectionStats(item.Key)
         KnowledgeCopyBodyButton.Enabled := true
@@ -333,12 +332,11 @@ RefreshKnowledgeReferences(key) {
 }
 
 ClearKnowledgeSelection(message := "") {
-    global KnowledgeCurrentKey, KnowledgeCurrentName, KnowledgeRenderedBody
+    global KnowledgeCurrentKey, KnowledgeCurrentName
     global KnowledgePurposeText, KnowledgePreview, KnowledgeReferenceList
     global KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton, KnowledgeStatus, KnowledgeStatsText
     KnowledgeCurrentKey := ""
     KnowledgeCurrentName := ""
-    KnowledgeRenderedBody := ""
     KnowledgePurposeText.Value := ""
     KnowledgePreview.Value := message
     KnowledgeReferenceList.Delete()
@@ -351,12 +349,12 @@ ClearKnowledgeSelection(message := "") {
 }
 
 CopyKnowledgeBody(*) {
-    global KnowledgeCurrentKey, KnowledgeCurrentName, KnowledgeRenderedBody
+    global KnowledgeCurrentKey, KnowledgeCurrentName
     if KnowledgeCurrentKey = "" {
         return
     }
     try {
-        A_Clipboard := KnowledgeRenderedBody
+        A_Clipboard := KnowledgeBodyCopy.Build(KnowledgeCurrentKey)
         logError := RecordKnowledgeCopy(KnowledgeCurrentKey, "copy_body")
         KnowledgeStatus.Text := logError = ""
             ? "已复制正文：" KnowledgeCurrentName
@@ -436,7 +434,6 @@ CloseKnowledgePanel(*) {
     KnowledgeStats := Map()
     KnowledgeCurrentKey := ""
     KnowledgeCurrentName := ""
-    KnowledgeRenderedBody := ""
     KnowledgeReferencePaths := []
     KnowledgeReferenceHasBody := []
 }

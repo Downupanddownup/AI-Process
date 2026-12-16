@@ -25,7 +25,11 @@ class KnowledgeReference {
 
         if FileExist(reference.Path) {
             reference.HasBody := true
-            reference.Body := FileRead(reference.Path, "UTF-8")
+            try {
+                reference.Body := FileRead(reference.Path, "UTF-8")
+            } catch as e {
+                throw Error("读取细则失败：" reference.Path " / " e.Message)
+            }
         }
         return reference
     }

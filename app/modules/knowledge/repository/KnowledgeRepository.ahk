@@ -35,7 +35,11 @@ class KnowledgeRepository {
 
     static ReadBody(key) {
         path := this.BodyPath(key)
-        return FileExist(path) ? FileRead(path, "UTF-8") : ""
+        try {
+            return FileExist(path) ? FileRead(path, "UTF-8") : ""
+        } catch as e {
+            throw Error("读取知识正文失败：" key " / " e.Message)
+        }
     }
 
     static ListReferences(key) {
@@ -69,23 +73,23 @@ class KnowledgeRepository {
         pos := 1
         while RegExMatch(body, this.RefPattern, &match, pos) {
             out .= SubStr(body, pos, match.Pos - pos)
-            out .= this._ResolveRefPath(references, key, match[1])
+            out .= this.ResolveReference(references, key, match[1]).Path
             pos := match.Pos + match.Len
         }
         out .= SubStr(body, pos)
         return out
     }
 
-    static _ResolveRefPath(references, key, id) {
+    static ResolveReference(references, key, id) {
         for reference in references {
             if (reference.Id = id) {
                 if !reference.HasBody {
                     throw Error("细则缺 body.md：" key "/" id)
                 }
-                return reference.Path
+                return reference
             }
         }
-        throw Error("引用不存在：" id "（" key "）")
+        throw Error("引用不存在：" key "/" id)
     }
 
     static _ListDirs() {
