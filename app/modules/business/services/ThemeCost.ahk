@@ -292,16 +292,7 @@ class ThemeCost {
     ; ==================== 读 stats.json ====================
 
     static ReadStats(dirPath) {
-        statsFile := dirPath "\" DomainConventions.DataDir "\stats.json"
-        if (!FileExist(statsFile)) {
-            return ""
-        }
-        try {
-            data := JSON.Load(FileRead(statsFile, "UTF-8"))
-        } catch {
-            return ""
-        }
-        return IsObject(data) ? data : ""
+        return ThemeStatsReader.Read(dirPath)
     }
 
     static GetNum(data, section, key) {

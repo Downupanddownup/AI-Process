@@ -16,6 +16,8 @@ global OutDir := ""
 #Include %A_ScriptDir%\..\..\modules\core\DataFileUtils.ahk
 #Include %A_ScriptDir%\..\..\modules\core\Logger.ahk
 #Include %A_ScriptDir%\..\..\modules\business\services\DomainConventions.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\ThemeStatsReader.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\TopLevelThemeActivity.ahk
 #Include %A_ScriptDir%\..\..\modules\business\RepositoryManager.ahk
 #Include %A_ScriptDir%\..\..\modules\business\services\ThemeCost.ahk
 #Include %A_ScriptDir%\..\..\modules\business\services\ThemeTree.ahk
@@ -160,7 +162,12 @@ BuildThemes(repos, opts) {
             continue
         }
 
-        nodes := ThemeTree.ScanAll(repo["path"])
+        try nodes := ThemeTree.ScanAll(repo["path"])
+        catch as e {
+            missing.Push(repo["path"])
+            LogWarn("主题扫描失败 " repo["path"] " " e.Message)
+            continue
+        }
         for node in nodes {
             if (opts["archived"] = "none" && node["archived"]) {
                 continue
@@ -195,15 +202,16 @@ BuildThemes(repos, opts) {
 PrepareTop(node) {
     node["status"] := StatusOf(node["path"])
 
-    stats := ThemeCost.ReadStats(node["path"])
+    activity := TopLevelThemeActivity.Resolve(node["path"], &stats)
     if (IsObject(stats)) {
         node["self"] := BuildSelf(stats)
-        if (stats.Has("aggregate") && IsObject(stats["aggregate"])) {
+        if (stats.Has("aggregate") && stats["aggregate"] is Map) {
             node["aggregate"] := BuildAggregate(stats["aggregate"])
         }
     }
 
-    node["lastActive"] := LastActiveOf(node)
+    node["lastActive"] := activity.time
+    node["activitySource"] := activity.source
 }
 
 
@@ -211,7 +219,7 @@ BuildSelf(stats) {
     self := Map()
 
     for key in ["rounds", "time", "files", "derived"] {
-        if (stats.Has(key) && IsObject(stats[key])) {
+        if (stats.Has(key) && stats[key] is Map) {
             self[key] := stats[key]
         }
     }
@@ -292,23 +300,6 @@ SplitAgents(value) {
 }
 
 
-LastActiveOf(node) {
-    if (node.Has("aggregate")) {
-        aggregate := node["aggregate"]
-        if (aggregate.Has("time") && aggregate["time"].Has("lastActiveAt") && aggregate["time"]["lastActiveAt"] != "") {
-            return aggregate["time"]["lastActiveAt"]
-        }
-    }
-    if (node.Has("self")) {
-        time := node["self"]["time"]
-        if (time.Has("lastActiveAt") && time["lastActiveAt"] != "") {
-            return time["lastActiveAt"]
-        }
-    }
-    return ""
-}
-
-
 StatusOf(nodePath) {
     if (FileExist(nodePath "\" DomainConventions.ExecutedFile)) {
         return "有已实施"
@@ -352,13 +343,13 @@ SortThemes(themes) {
 }
 
 
-; 最近活动降序；无活动的排后；同值按名称升序。
+; 最近活动降序；无活动的排后；同值按完整路径升序。
 CompareTheme(a, b) {
     la := a["node"]["lastActive"]
     lb := b["node"]["lastActive"]
 
     if (la = lb) {
-        return StrCompare(a["node"]["name"], b["node"]["name"], true)
+        return StrCompare(a["node"]["path"], b["node"]["path"], true)
     }
     if (la = "") {
         return 1
@@ -421,6 +412,7 @@ ThemeJson(node, repo, includeRepo) {
         "level", node["level"],
         "archived", node["archived"],
         "status", node["status"],
+        "activitySource", node["activitySource"],
         "path", node["path"],
         "relPath", ThemeTree.RelPath(repo["path"], node["path"]))
 
@@ -465,7 +457,7 @@ WriteMarkdown(themes, missing, opts) {
 
     for path in missing {
         lines.Push("")
-        lines.Push("注意：仓库路径不存在——" path)
+        lines.Push("注意：仓库路径不存在或无法完整读取——" path)
     }
 
     if (themes.Length = 0) {
@@ -485,6 +477,7 @@ RenderTheme(node, repo, includeRepo, lines) {
     prefix := includeRepo ? repo["name"] " / " : ""
     archivedText := node["archived"] ? "是" : "否"
     line := prefix node["name"] " [级别=" node["level"] " 归档=" archivedText " 状态=" node["status"] "] 路径 " node["path"]
+    line .= " 最近活动 " (node["lastActive"] = "" ? "未知" : node["lastActive"]) " (" node["activitySource"] ")"
 
     if (node.Has("self")) {
         line .= " 自 " SelfFields(node["self"])

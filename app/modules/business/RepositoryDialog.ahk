@@ -102,7 +102,7 @@ ShowThemeSelectDialog(*) {
     ThemeSelectAddRepoBtn.OnEvent("Click", OnAddRepoFromThemeSelect)
 
     ThemeSelectDialog.AddText("xm y+12 w936 h20", "主题目录：")
-    ThemeSelectThemeList := ThemeSelectDialog.AddListView("xm y+2 w936 h380 -Multi", ["主题名", "流程", "最近活跃"])
+    ThemeSelectThemeList := ThemeSelectDialog.AddListView("xm y+2 w936 h380 -Multi", ["主题名", "流程", "最近活动"])
     ThemeSelectThemeList.ModifyCol(1, 640)
     ThemeSelectThemeList.ModifyCol(2, "140 Center")
     ThemeSelectThemeList.ModifyCol(3, "100 Center")
@@ -351,7 +351,7 @@ RefreshThemeSelectState() {
 
     ThemeSelectThemeList.Delete()
     if (ThemeSelectCurrentRepo != "") {
-        themes := GetRepoThemesWithActivity(ThemeSelectCurrentRepo)
+        themes := GetSelectableRepoDirectoriesWithActivity(ThemeSelectCurrentRepo)
         selectedRow := 0
         for t in themes {
             dateText := t["lastActiveAt"] != "" ? SubStr(t["lastActiveAt"], 1, 10) : ""
@@ -422,6 +422,10 @@ OnNewThemeAndSwitch(*) {
     }
     if (ThemeSelectCurrentRepo = "") {
         MsgBox("请先选择或添加仓库", "AIProcess", "Iconx")
+        return
+    }
+    if DomainConventions.IsReservedRepoDirectory(ThemeSelectCurrentRepo, newName) {
+        MsgBox("该名称为仓库保留目录，请换一个主题名", "AIProcess", "Iconx")
         return
     }
     if (!IsValidDirName(newName)) {
@@ -509,7 +513,7 @@ ShowRepoSelectDialog(*) {
     ; 路径行：选中仓库的完整路径（装不下时中间省略，双击复制全路径）
     RepoSelectPathText := RepoSelectDialog.AddText("xm y+2 w1076 h20 c666666", "选择一行查看完整路径（双击此行复制）")
     RepoSelectPathText.OnEvent("DoubleClick", OnRepoSelectPathDoubleClick)
-    RepoSelectRepoList := RepoSelectDialog.AddListView("xm y+4 w1076 h560 -Multi", ["名称", "最近活跃", "路径"])
+    RepoSelectRepoList := RepoSelectDialog.AddListView("xm y+4 w1076 h560 -Multi", ["名称", "最近活动", "路径"])
     RepoSelectRepoList.ModifyCol(1, 180)
     RepoSelectRepoList.ModifyCol(2, "100 Center")
     RepoSelectRepoList.ModifyCol(3, 780)
@@ -597,12 +601,12 @@ RefreshRepoSelectList() {
     ; LVM_GETCOLUMNWIDTH 读回物理像素（ModifyCol 是逻辑单位），TruncateToPixelWidth 量的也是物理像素；12px 是单元格内边距
     pathColWidth := SendMessage(0x101D, 2, 0, RepoSelectRepoList.Hwnd) - 12
 
-    ; 仓库活跃时间 = 该仓库主题活跃的最大值（GetRepoThemesWithActivity 已倒序，首项即最新）
+    ; 仓库活跃时间 = 该仓库主题活跃的最大值（GetSelectableRepoDirectoriesWithActivity 已倒序，首项即最新）
     withTime := []
     withoutTime := []
     for repo in Repositories {
         lastActiveAt := ""
-        themes := GetRepoThemesWithActivity(repo["path"])
+        themes := GetSelectableRepoDirectoriesWithActivity(repo["path"])
         if (themes.Length > 0) {
             lastActiveAt := themes[1]["lastActiveAt"]
         }

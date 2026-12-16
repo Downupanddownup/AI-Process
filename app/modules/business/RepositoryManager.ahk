@@ -171,7 +171,7 @@ FindRepoByThemePath(themePath) {
     return bestMatch
 }
 
-GetRepoThemes(repoPath) {
+GetSelectableRepoDirectories(repoPath) {
     themes := []
     if (!DirExist(repoPath)) {
         return themes
@@ -179,7 +179,7 @@ GetRepoThemes(repoPath) {
 
     Loop Files, repoPath "\*", "D" {
         name := A_LoopFileName
-        if (name = DomainConventions.ArchiveDir || name = DomainConventions.DataDir) {
+        if (DomainConventions.IsReservedRepoDirectory(repoPath, name)) {
             continue
         }
         themes.Push(name)
@@ -190,14 +190,20 @@ GetRepoThemes(repoPath) {
 
 ; 带活跃时间的主题查询：供仓库管理窗口识别列使用
 ; 返回 [{name, lastActiveAt}, ...]，按活跃倒序，无数据的排尾（保持目录扫描原序）
-; 不改旧 GetRepoThemes 的返回结构——设置主题弹窗仍在消费它
-GetRepoThemesWithActivity(repoPath) {
+; 保留未建需求的可选目录，但它们不参与顶级主题活动排序。
+GetSelectableRepoDirectoriesWithActivity(repoPath) {
     withTime := []
     withoutTime := []
 
-    for name in GetRepoThemes(repoPath) {
-        stats := ThemeCost.ReadStats(repoPath "\" name)
-        lastActiveAt := ThemeCost.GetText(stats, "aggregate", "lastActiveAt")
+    for name in GetSelectableRepoDirectories(repoPath) {
+        dir := repoPath "\" name
+        lastActiveAt := ""
+        try {
+            if ThemeTree.HasRequirement(dir)
+                lastActiveAt := TopLevelThemeActivity.Resolve(dir).time
+        } catch as e {
+            LogWarn("无法读取主题活动 " dir " " e.Message)
+        }
         ; 流程简称：与面板共用 FlowResolver.ShortNameOf，两处显示不会不一致
         flowShort := FlowResolver.ShortNameOf(repoPath "\" name)
         item := Map("name", name, "flowShort", flowShort, "lastActiveAt", lastActiveAt)

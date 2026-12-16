@@ -96,6 +96,7 @@ UpdateThemePathInIndex(oldPath, newPath) {
 
     LogDebug("UpdateThemePathInIndex: scanning " indexDir " for oldPath=" oldPath " newPath=" newPath)
 
+    failedFiles := 0
     updatedCount := 0
     fileCount := 0
     lineChecked := 0
@@ -106,7 +107,8 @@ UpdateThemePathInIndex(oldPath, newPath) {
         try {
             content := FileRead(filePath, "UTF-8")
         } catch {
-            LogDebug("UpdateThemePathInIndex: FAILED to read " filePath)
+            LogError("UpdateThemePathInIndex: FAILED to read " filePath)
+            failedFiles++
             continue
         }
 
@@ -147,12 +149,29 @@ UpdateThemePathInIndex(oldPath, newPath) {
         }
 
         if (fileChanged) {
-            FileDelete(filePath)
-            FileAppend(newContent, filePath, "UTF-8")
+            ; 先写副本，避免归档后写入失败丢掉整天的历史。
+            tmp := filePath ".archive." DllCall("GetCurrentProcessId") ".tmp"
+            try {
+                handle := FileOpen(tmp, "w", "UTF-8")
+                try handle.Write(newContent)
+                finally handle.Close()
+                if !(FileRead(tmp, "UTF-8") == newContent) || !(FileRead(filePath, "UTF-8") == content)
+                    throw Error("历史索引写入不完整或已被更新")
+                if !DllCall("MoveFileExW", "Str", tmp, "Str", filePath, "UInt", 9)
+                    throw OSError()
+            } catch as e {
+                failedFiles++
+                LogError("归档历史更新失败 " filePath " " e.Message)
+            } finally {
+                if FileExist(tmp)
+                    FileDelete(tmp)
+            }
         }
     }
 
     LogDebug("UpdateThemePathInIndex: scanned " fileCount " files, " lineChecked " lines, updated " updatedCount)
+    if failedFiles
+        throw Error(failedFiles " 份索引未更新，详见项目日志")
     return updatedCount
 }
 

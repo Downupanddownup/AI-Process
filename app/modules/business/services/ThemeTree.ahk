@@ -7,35 +7,69 @@ class ThemeTree {
 
     ; 顶级主题：仓库根（含 归档）下、含 需求.txt 的一级目录。
     ; 返回 [{name, path, level, archived}]，未挂 children。
-    static ScanRepo(repoPath) {
+    static ScanRepo(repoPath, &counts := unset) {
         nodes := []
-
+        counts := [0, 0]
         for archived in [false, true] {
             base := archived ? repoPath "\" DomainConventions.ArchiveDir : repoPath
-            if (!DirExist(base)) {
-                continue
-            }
-
-            for name in ThemeTree.SortNames(ThemeTree.ListDirs(base)) {
-                if (!archived && (name = DomainConventions.ArchiveDir || name = DomainConventions.DataDir)) {
+            for name in this.SortNames(this.RepositoryDirectories(base, archived)) {
+                if (!archived && DomainConventions.IsReservedRepoDirectory(base, name))
                     continue
-                }
-
-                path := NormalizePath(base "\" name)
-                if (!FileExist(path "\" DomainConventions.RequirementFile)) {
-                    continue
-                }
-
-                nodes.Push(Map(
-                    "name", name,
-                    "path", path,
-                    "level", "顶级",
-                    "archived", archived
-                ))
+                counts[archived + 1]++
+                path := base "\" name
+                if this.HasRequirement(path)
+                    nodes.Push(Map("name", name, "path", path, "level", "顶级", "archived", archived))
             }
         }
-
         return nodes
+    }
+
+    static HasRequirement(path) {
+        attrs := DllCall("GetFileAttributesW", "Str", DomainConventions.RequirementPath(path), "UInt")
+        if (attrs != 0xFFFFFFFF)
+            return !(attrs & 16)
+        code := A_LastError
+        if (code = 3 && !DirExist(path))
+            throw Error("主题目录在扫描中移动 " path)
+        if (code != 2 && code != 3)
+            throw Error("需求文件不可访问 " path)
+        return false
+    }
+
+    static RepositoryOfTopLevel(path) {
+        SplitPath(path, &name, &parent)
+        SplitPath(parent, &container, &above)
+        archived := container = DomainConventions.ArchiveDir
+        root := archived ? above : parent
+        if (!DomainConventions.IsRepoRootDir(root) || (!archived && DomainConventions.IsReservedRepoDirectory(root, name)))
+            return ""
+        return this.HasRequirement(path) ? root : ""
+    }
+
+    ; Loop Files 无法区分访问失败和空目录。只有归档容器允许缺失。
+    static RepositoryDirectories(base, optional) {
+        data := Buffer(592)
+        h := DllCall("FindFirstFileW", "Str", base "\*", "Ptr", data, "Ptr")
+        if (h = -1) {
+            code := A_LastError
+            if (code = 2 || (optional && code = 3 && !FileExist(base)))
+                return []
+            throw Error("无法枚举 " base " (" code ")")
+        }
+        names := []
+        try {
+            loop {
+                name := StrGet(data.Ptr + 44, "UTF-16")
+                if ((NumGet(data, "UInt") & 16) && name != "." && name != "..")
+                    names.Push(name)
+                if !DllCall("FindNextFileW", "Ptr", h, "Ptr", data) {
+                    if (A_LastError != 18)
+                        throw Error("目录扫描中断 " base)
+                    break
+                }
+            }
+        } finally DllCall("FindClose", "Ptr", h)
+        return names
     }
 
     ; 顶级 + 全部子孙，children 递归填好。

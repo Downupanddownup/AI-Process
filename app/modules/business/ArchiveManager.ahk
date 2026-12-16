@@ -5,28 +5,36 @@
 ArchiveThemes(repoPath, themeNames) {
     result := {success: 0, failed: 0, errors: []}
 
-    for themeName in themeNames {
-        themePath := repoPath "\" themeName
+    try {
+        for themeName in themeNames {
+            themePath := repoPath "\" themeName
 
-        if (IsThemeInUse(themePath)) {
-            windowIds := GetActiveWindowIdsForTheme(themePath)
-            result.failed += 1
-            result.errors.Push(themeName " 正被窗口 " JoinArray(windowIds, "、") " 使用")
-            continue
+            if (IsThemeInUse(themePath)) {
+                windowIds := GetActiveWindowIdsForTheme(themePath)
+                result.failed += 1
+                result.errors.Push(themeName " 正被窗口 " JoinArray(windowIds, "、") " 使用")
+                continue
+            }
+
+            newPath := MoveThemeToArchive(repoPath, themeName)
+            if (newPath = "") {
+                result.failed += 1
+                result.errors.Push(themeName " 移动失败")
+                continue
+            }
+
+            result.success += 1
+            try UpdateThemePathInIndex(themePath, newPath)
+            catch as e {
+                result.errors.Push(themeName " 已移动，历史索引更新失败 " e.Message)
+                LogError(result.errors[-1])
+            }
+            LogDebug("ArchiveManager: archived '" themeName "' to " newPath)
         }
-
-        newPath := MoveThemeToArchive(repoPath, themeName)
-        if (newPath = "") {
-            result.failed += 1
-            result.errors.Push(themeName " 移动失败")
-            continue
-        }
-
-        UpdateThemePathInIndex(themePath, newPath)
-        result.success += 1
-        LogDebug("ArchiveManager: archived '" themeName "' to " newPath)
+    } finally {
+        if result.success
+            RepositoryIndexRefresh.Request("--repo", repoPath)
     }
-
     return result
 }
 

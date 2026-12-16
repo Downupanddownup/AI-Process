@@ -54,7 +54,7 @@ CreateRepoWindow() {
     RepoWindow.AddText("Section x+24 ys w572 h20", "主题目录列表")
     RepoWindowGuideText := RepoWindow.AddText("xs y+4 w572 h20", "先在左侧选择一个仓库")
     RepoWindowGuideText.OnEvent("DoubleClick", OnRepoPathLineDoubleClick)
-    RepoWindowThemeList := RepoWindow.AddListView("xs y+4 w572 h420 Checked -Multi", ["主题名", "最近活跃"])
+    RepoWindowThemeList := RepoWindow.AddListView("xs y+4 w572 h420 Checked -Multi", ["主题名", "最近活动"])
     RepoWindowThemeList.ModifyCol(1, 440)
     RepoWindowThemeList.ModifyCol(2, 100)
 
@@ -90,7 +90,7 @@ RefreshRepoThemeList() {
     RepoWindowThemeList.Visible := true
     UpdateRepoPathLine()
 
-    themes := GetRepoThemesWithActivity(RepoWindowCurrentRepo)
+    themes := GetSelectableRepoDirectoriesWithActivity(RepoWindowCurrentRepo)
     for t in themes {
         dateText := t["lastActiveAt"] != "" ? SubStr(t["lastActiveAt"], 1, 10) : ""
         RepoWindowThemeList.Add(, t["name"], dateText)
@@ -194,7 +194,7 @@ OnRepoWindowArchive(*) {
 
     ; 显示结果
     notifyMsg := "归档完成：成功 " archiveResult.success " 个"
-    if (archiveResult.failed > 0) {
+    if (archiveResult.errors.Length > 0) {
         notifyMsg .= "，失败 " archiveResult.failed " 个`n`n"
         for err in archiveResult.errors {
             notifyMsg .= err "`n"

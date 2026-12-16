@@ -38,7 +38,8 @@ param(
     [string]$ThemePath,
 
     [Parameter(Mandatory = $false)]
-    [int]$CascadeDepth = 0
+    [int]$CascadeDepth = 0,
+    [switch]$RefreshRepositoryIndex
 )
 
 # 失败隔离：本脚本为增强功能，任何情况下都不以非零退出码阻断调用方
@@ -97,7 +98,10 @@ while ($parentDir -and -not (Test-Path -LiteralPath (Join-Path $parentDir '.aipr
     $parentDir = $next
 }
 if ($CascadeDepth -lt 10 -and $parentDir) {
-    & $PSCommandPath -ThemePath $parentDir -CascadeDepth ($CascadeDepth + 1)
+    & $PSCommandPath -ThemePath $parentDir -CascadeDepth ($CascadeDepth + 1) -RefreshRepositoryIndex:$RefreshRepositoryIndex
+} elseif ($RefreshRepositoryIndex -and -not $parentDir) {
+    # 只有成功发布的级联末端可通知；实际仓库归属由 AHK 校验。
+    & (Join-Path $scriptDirectory 'RequestRepositoryThemeIndex.ps1') -ThemePath $ThemePath
 }
 
 exit 0

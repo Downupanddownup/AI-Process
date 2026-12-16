@@ -4,7 +4,7 @@
 
 ; 命令行入口：仓库清单（只读）。给 AI 的第一层——有哪些仓库。
 ;
-; 用法：QueryRepos.bat [--with-activity] [--out 路径]
+; 用法：QueryRepos.bat [--archived all|none|only] [--with-activity] [--out 路径]
 ; 产物：--out 指定的文件，缺省 %TEMP%\AIProcess-Repos\latest.md。
 ; 成败只认产物文件：成功是报告，失败是错误说明；退出码 0 成功 / 1 参数或运行错误。
 
@@ -15,6 +15,10 @@ global OutPath := ""
 #Include %A_ScriptDir%\..\..\modules\core\DataFileUtils.ahk
 #Include %A_ScriptDir%\..\..\modules\core\Logger.ahk
 #Include %A_ScriptDir%\..\..\modules\business\services\DomainConventions.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\ThemeStatsReader.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\TopLevelThemeActivity.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\ThemeTree.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\RepositoryThemeIndex.ahk
 #Include %A_ScriptDir%\..\..\modules\business\RepositoryManager.ahk
 
 OnError(OnQueryError)
@@ -55,8 +59,8 @@ Main() {
 
     try {
         InitRepositoryManager()
-        rows := BuildRepoRows(opts["withActivity"])
-        report := RenderReport(rows, opts["withActivity"])
+        rows := BuildRepoRows(opts["archived"])
+        report := RenderReport(rows, opts["archived"])
     } catch as e {
         Fail("运行异常（第 " e.Line " 行）：" e.Message, 1)
     }
@@ -87,14 +91,20 @@ OnQueryTimeout(*) {
 ; ==================== 参数 ====================
 
 ParseArgs(args) {
-    opts := Map("withActivity", false, "out", "", "help", false)
+    opts := Map("archived", "all", "out", "", "help", false)
 
     index := 1
     while (index <= args.Length) {
         name := args[index]
         switch name {
             case "--with-activity":
-                opts["withActivity"] := true
+                index += 1
+                continue ; 兼容旧参数，始终显示活动
+            case "--archived":
+                index++
+                if (index > args.Length || !RegExMatch(args[index], "^(all|none|only)$"))
+                    throw Error("--archived 需要 all、none 或 only")
+                opts["archived"] := args[index]
             case "--help", "-h":
                 opts["help"] := true
             case "--out":
@@ -115,209 +125,63 @@ ParseArgs(args) {
 
 ; ==================== 取数 ====================
 
-BuildRepoRows(withActivity) {
+BuildRepoRows(scope) {
     global Repositories
-
     rows := []
     for repo in Repositories {
-        path := repo["path"]
-        exists := DirExist(path)
-
-        created := ""
-        if (exists) {
-            try created := FileGetTime(path, "C")
+        root := repo["path"]
+        row := {name: repo["name"], path: root, created: "—", stamp: "", problem: ""}
+        try {
+            indexData := RepositoryThemeIndex.Build(root, &counts)
+            row.counts := counts
+            row.full := indexData["summary"]
+            row.range := scope = "all" ? row.full : RepositoryThemeIndex.Summarize(indexData["themes"], scope)
+            if row.range["knownActivityCount"]
+                row.stamp := row.range["lastActiveAt"]
+            try row.created := FormatTime(FileGetTime(root, "C"), "yyyy-MM-dd HH:mm")
+        } catch as e {
+            row.problem := DirExist(root) ? e.Message : "路径不存在或不可读"
         }
-
-        active := 0
-        archived := 0
-        if (exists) {
-            counts := CountTopDirs(path)
-            active := counts["active"]
-            archived := counts["archived"]
+        pos := 1
+        while (pos <= rows.Length) {
+            other := rows[pos]
+            cmp := StrCompare(row.stamp, other.stamp)
+            if (cmp > 0 || (cmp = 0 && StrCompare(root, other.path) < 0))
+                break
+            pos++
         }
-
-        lastActive := ""
-        if (withActivity && exists) {
-            lastActive := ReadLastActive(path)
-        }
-
-        rows.Push(Map(
-            "name", repo["name"],
-            "path", path,
-            "exists", exists,
-            "created", created,
-            "active", active,
-            "archived", archived,
-            "lastActive", lastActive
-        ))
+        rows.InsertAt(pos, row)
     }
-
-    if (withActivity) {
-        rows := SortByActivity(rows)
-    }
-
     return rows
 }
 
-
-; 一级目录计数：未归档排除 归档 与 .aiprocess；已归档只数 归档\ 下的一级目录。
-CountTopDirs(repoPath) {
-    active := 0
-    for name in ListDirNames(repoPath) {
-        if (name = "归档" || name = ".aiprocess") {
-            continue
-        }
-        active += 1
-    }
-
-    archived := 0
-    archiveDir := repoPath "\归档"
-    if (DirExist(archiveDir)) {
-        for name in ListDirNames(archiveDir) {
-            archived += 1
-        }
-    }
-
-    return Map("active", active, "archived", archived)
-}
-
-
-ListDirNames(dirPath) {
-    names := []
-    Loop Files, dirPath "\*", "D" {
-        names.Push(A_LoopFileName)
-    }
-    return names
-}
-
-
-; 最近活动：一级主题的 stats.json 里 aggregate.lastActiveAt 的最大值。
-; 不递归——根统计单元的 aggregate 已含子主题。
-ReadLastActive(repoPath) {
-    latest := ""
-
-    for name in ListDirNames(repoPath) {
-        if (name = "归档" || name = ".aiprocess") {
-            continue
-        }
-
-        statsFile := repoPath "\" name "\.aiprocess\stats.json"
-        if (!FileExist(statsFile)) {
-            continue
-        }
-
-        try {
-            data := JSON.Load(FileRead(statsFile, "UTF-8"))
-        } catch {
-            continue
-        }
-
-        if (!IsObject(data) || !data.Has("aggregate") || !IsObject(data["aggregate"])) {
-            continue
-        }
-
-        aggregate := data["aggregate"]
-        if (!aggregate.Has("lastActiveAt")) {
-            continue
-        }
-
-        last := aggregate["lastActiveAt"]
-        if (last = "") {
-            continue
-        }
-        if (latest = "" || StrCompare(last, latest, true) > 0) {
-            latest := last
-        }
-    }
-
-    return latest
-}
-
-
-; 按最近活动降序；空值排尾。日期是定长字符串，可直接比较。
-SortByActivity(rows) {
-    sorted := []
-    without := []
-
-    for row in rows {
-        if (row["lastActive"] = "") {
-            without.Push(row)
-            continue
-        }
-
-        index := 1
-        while (index <= sorted.Length && StrCompare(sorted[index]["lastActive"], row["lastActive"], true) >= 0) {
-            index++
-        }
-        sorted.InsertAt(index, row)
-    }
-
-    for row in without {
-        sorted.Push(row)
-    }
-
-    return sorted
-}
-
-
-; ==================== 渲染 ====================
-
-RenderReport(rows, withActivity) {
+RenderReport(rows, scope) {
+    lines := ["# 仓库清单 · 快照 " FormatTime(, "yyyy-MM-dd HH:mm"), ""]
+    lines.Push("活动范围 " scope "。目录列与顶级主题总数均为全仓，时间覆盖为所选范围内有时间数/主题数。仅自身不保证包含子主题。并列项全部列出。")
+    lines.Push("")
+    lines.Push("| 名称 | 路径 | 创建时间 | 未归档目录 | 已归档目录 | 顶级总数 | 未归档主题 | 已归档主题 | 时间覆盖 | 仅自身 | 最近活动 | 对应顶级主题（归档状态及相对路径） |")
+    lines.Push("|---|---|---|---|---|---|---|---|---|---|---|---|")
     missing := 0
     for row in rows {
-        if (!row["exists"]) {
-            missing += 1
+        line := "| " row.name " | " row.path " | " row.created " | "
+        if (row.problem != "") {
+            missing++
+            lines.Push(line "— | — | — | — | — | — | — | — | " row.problem " |")
+            continue
         }
-    }
-
-    lines := []
-    lines.Push("# 仓库清单 · 快照 " FormatTime(, "yyyy-MM-dd HH:mm"))
-    lines.Push("")
-    lines.Push("口径：名称取目录名；目录数只数一级目录，排除 `归档` 与 `.aiprocess`；路径不存在时字段记 `—`。")
-    lines.Push("")
-
-    if (rows.Length = 0) {
-        lines.Push("没有登记的仓库。")
-        return JoinLines(lines)
-    }
-
-    header := "| 名称 | 路径 | 创建时间 | 未归档目录 | 已归档目录 |"
-    separator := "|---|---|---|---|---|"
-    if (withActivity) {
-        header .= " 最近活动 |"
-        separator .= "---|"
-    }
-    lines.Push(header)
-    lines.Push(separator)
-
-    for row in rows {
-        name := row["name"]
-        if (!row["exists"]) {
-            name .= "（路径不存在）"
+        full := row.full, view := row.range
+        line .= row.counts[1] " | " row.counts[2] " | " full["totalCount"] " | " full["unarchivedCount"] " | " full["archivedCount"] " | "
+        line .= view["knownActivityCount"] "/" view["totalCount"] " | " view["selfOnlyCount"] " | " RepositoryThemeIndex.ActivityLabel(view) " | "
+        for i, rel in view["latestTopLevelThemes"] {
+            SplitPath(rel, &name, &parent)
+            line .= (i > 1 ? "<br>" : "") (parent = "" ? rel "（未归档）" : name "（已归档）" rel)
         }
-
-        created := (row["created"] = "") ? "—" : FormatTime(row["created"], "yyyy-MM-dd HH:mm")
-        active := row["exists"] ? String(row["active"]) : "—"
-        archived := row["exists"] ? String(row["archived"]) : "—"
-
-        line := "| " name " | " row["path"] " | " created " | " active " | " archived " |"
-        if (withActivity) {
-            last := (row["lastActive"] = "") ? "—" : row["lastActive"]
-            line .= " " last " |"
-        }
-        lines.Push(line)
+        lines.Push(line (view["knownActivityCount"] ? "" : "—") " |")
     }
-
     lines.Push("")
-    summary := "合计：" rows.Length " 个仓库"
-    if (missing > 0) {
-        summary .= " · 路径缺失 " missing
-    }
-    lines.Push(summary)
-
+    lines.Push("合计：" rows.Length " 个仓库；不可用 " missing)
     return JoinLines(lines)
 }
-
 
 JoinLines(lines) {
     text := ""
@@ -421,10 +285,10 @@ Fail(message, code, withUsage := false) {
 UsageText() {
     text := "# 仓库清单（QueryRepos）· 用法`n`n"
     text .= "  QueryRepos.bat                   列出全部仓库`n"
-    text .= "  QueryRepos.bat --with-activity   加最近活动列，并按它降序`n"
+    text .= "  QueryRepos.bat --with-activity   兼容旧参数，默认按最近活动降序`n"
     text .= "  QueryRepos.bat --out x.md        指定产物路径`n`n"
-    text .= "列：名称 / 路径 / 创建时间 / 未归档目录 / 已归档目录（+ 最近活动）。`n"
-    text .= "名称取目录名；目录数只数一级目录，排除 归档 与 .aiprocess。`n"
+    text .= "--archived all|none|only 筛选活动范围；列出主题数、时间覆盖和最近顶级主题。`n"
+    text .= "名称取目录名；目录数只数一级目录，排除归档容器与保留目录。`n"
     text .= "产物缺省 %TEMP%\AIProcess-Repos\latest.md；成败只认产物文件。`n"
     text .= "退出码：0 成功（含 --help）/ 1 参数或运行错误。"
     return text

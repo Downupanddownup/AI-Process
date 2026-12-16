@@ -109,7 +109,7 @@ function Invoke-ThemeStatsRecompute {
         $currentDir = $script:currentDir
         if ([string]::IsNullOrWhiteSpace($currentDir)) { return }
         if (-not (Test-Path -LiteralPath $currentDir)) { return }
-        & powershell -ExecutionPolicy Bypass -File $themeStatsScript -ThemePath $currentDir
+        & powershell -ExecutionPolicy Bypass -File $themeStatsScript -ThemePath $currentDir -RefreshRepositoryIndex
     } catch {
         # 静默忽略
     }

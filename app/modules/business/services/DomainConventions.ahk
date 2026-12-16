@@ -18,6 +18,16 @@ class DomainConventions {
     ; ==== 仓库约定 ====
     static RepoSuffixNeed := "need"
     static RepoSuffixDemand := "需求"
+    static RepositoryDataDir := ".aiprocess-repo"
+    static RepositoryIndexMarker := ".repository-theme-index-v1"
+
+    ; 同名的用户主题必须仍可被发现，发布器另行检查目录归属。
+    static IsReservedRepoDirectory(root, name) {
+        return name = this.ArchiveDir || name = this.DataDir
+            || (name = this.RepositoryDataDir && (FileExist(root "\" name "\" this.RepositoryIndexMarker)
+                || !FileExist(this.RequirementPath(root "\" name))))
+    }
+
     static ArchiveDir := "归档"
     static RepoRootRuleHint := "路径必须以 \need 或 \需求 结尾"
 

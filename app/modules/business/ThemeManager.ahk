@@ -195,6 +195,7 @@ UpgradeToDomain(dir) {
     existed := FileExist(filePath)
     if !existed {
         FileAppend("", filePath, "UTF-8")
+        RepositoryIndexRefresh.AfterCreation(dir)
     }
     FlowResolver.EnsureInherited(dir, "升级")
     return existed

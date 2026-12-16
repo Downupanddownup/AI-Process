@@ -46,6 +46,10 @@ global LibDir := AppRoot "\lib"
 #Include %A_ScriptDir%\modules\business\ActivityLogger.ahk
 #Include %A_ScriptDir%\modules\business\AgentWindowManager.ahk
 #Include %A_ScriptDir%\modules\business\services\DomainConventions.ahk
+#Include %A_ScriptDir%\modules\business\services\ThemeStatsReader.ahk
+#Include %A_ScriptDir%\modules\business\services\TopLevelThemeActivity.ahk
+#Include %A_ScriptDir%\modules\business\services\ThemeTree.ahk
+#Include %A_ScriptDir%\modules\business\services\RepositoryIndexRefresh.ahk
 #Include %A_ScriptDir%\modules\business\services\ContextRebuildManifest.ahk
 #Include %A_ScriptDir%\modules\business\services\ContextRebuildScalePolicy.ahk
 #Include %A_ScriptDir%\modules\business\services\DomainTree.ahk

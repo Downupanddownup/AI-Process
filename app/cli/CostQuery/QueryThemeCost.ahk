@@ -15,6 +15,7 @@ global OutPath := ""
 #Include %A_ScriptDir%\..\..\modules\core\DataFileUtils.ahk
 #Include %A_ScriptDir%\..\..\modules\core\Logger.ahk
 #Include %A_ScriptDir%\..\..\modules\business\services\DomainConventions.ahk
+#Include %A_ScriptDir%\..\..\modules\business\services\ThemeStatsReader.ahk
 #Include %A_ScriptDir%\..\..\modules\business\RepositoryManager.ahk
 #Include %A_ScriptDir%\..\..\modules\business\summary\ThemePathUtils.ahk
 #Include %A_ScriptDir%\..\..\modules\business\HistoryIndexManager.ahk
