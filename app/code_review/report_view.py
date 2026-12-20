@@ -7,7 +7,8 @@ from pathlib import Path, PurePosixPath
 import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
-from tkinter.scrolledtext import ScrolledText
+from .review_page import ReviewPage
+from .review_navigation import next_unread, scope_text
 
 from .diff_engine import prepare_alignment
 from .diff_view import DiffWindow
@@ -128,6 +129,8 @@ class ReportViewer(tk.Tk):
         self.drift = {}
         self.current_changes = []
         self.only_drift = False
+        self.only_unread = False
+        self.row_groups = {}
         self.last_refresh_success = None
         self.pending = {}
         self.tooltip = HoverTooltip(self)
@@ -149,17 +152,29 @@ class ReportViewer(tk.Tk):
         toolbar.pack(fill="x", pady=4)
         self.refresh_button = tk.Button(toolbar, text="刷新当前状态", command=self.refresh)
         self.refresh_button.pack(side="left", padx=4)
-        tk.Button(toolbar, text="展开 / 收起范围", command=self.show_scope).pack(side="left", padx=4)
+        self.page = ReviewPage(self, toolbar, "审阅范围")
+        self.unread_button = tk.Button(toolbar, text="只看未审", command=self.toggle_unread_filter)
+        self.unread_button.pack(side="left", padx=4)
         self.drift_button = tk.Button(toolbar, text="只看快照后变化", command=self.toggle_drift_filter)
         self.drift_button.pack(side="left", padx=4)
-        tk.Label(toolbar, text="双击：当轮快照　右键：文件操作　空格：切换审阅", fg="#555555").pack(side="right", padx=8)
+        actions = tk.Frame(self)
+        actions.pack(fill="x", pady=2)
+        self.snapshot_button = ttk.Button(actions, text="查看当轮快照", command=self.open_snapshot)
+        self.latest_button = ttk.Button(actions, text="查看当前差异", command=self.open_latest)
+        for button in (self.snapshot_button, self.latest_button):
+            button.pack(side="left", padx=4)
+            button.configure(state="disabled")
+        self.visible_count = tk.StringVar()
+        tk.Label(actions, textvariable=self.visible_count).pack(side="left", padx=8)
+        tk.Label(actions, text="双击：当轮快照　右键：文件操作　空格：切换审阅", fg="#555555").pack(side="right", padx=8)
 
         tk.Button(toolbar, text="查看全部变化", command=lambda: self.notebook.select(self.current.master)).pack(side="left")
         self.loading = tk.StringVar()
         tk.Label(toolbar, textvariable=self.loading, fg="#304ffe").pack(side="left", padx=6)
-        self.scope_is_summary = False
-        self.scope = ScrolledText(self, height=6, wrap="word", padx=8)
-        self.notebook = ttk.Notebook(self)
+        self.page.pack(fill="both", expand=True)
+        self._fill_scope()
+        self.notebook = ttk.Notebook(self.page.body)
+        self.notebook.bind("<<NotebookTabChanged>>", self._tab_changed)
         self.notebook.pack(fill="both", expand=True, padx=6, pady=4)
         self.business = self._tree(self.notebook, "业务审查")
         self.directory = self._tree(self.notebook, "工程目录")
@@ -249,34 +264,41 @@ class ReportViewer(tk.Tk):
         unknown = sum(1 for item in self.explanations.values() if item.get("origin") == "unknown")
         preexisting = sum(1 for item in self.explanations.values() if item.get("origin") == "preexisting")
         self.overview.set(
-            f"{self.report['analysis'].get('taskSummary', '')}\n"
             f"当轮快照 {len(self.included_ids)} 个文件 · 已审 {reviewed} · 未审 {len(self.included_ids)-reviewed} · 混合 {mixed} · 待核实 {unknown} · "
             f"原有排除 {preexisting} · 质量建议 {len(self.findings)} 条"
         )
 
+    def _eligible(self):
+        ids = self.included_ids & set(self.drift) if self.only_drift else self.included_ids
+        if self.only_unread:
+            ids = {key for key in ids if not self.state["files"][key]["reviewed"]}
+        return ids
+
     def _populate_files(self):
         selected = self.selected_file
+        group = self._selected_group()
+        self.row_groups.clear()
         for tree in (self.business, self.directory):
             for item in tree.get_children():
                 tree.delete(item)
         self.item_files.clear()
         self.display_names.clear()
-        file_ids = self.included_ids
-        if self.only_drift:
-            file_ids = set(self.drift)
-        for group in self.report["analysis"].get("businessGroups", []):
-            ids = [file_id for file_id in group.get("fileIds", []) if file_id in file_ids]
+        file_ids = self._eligible()
+        self.visible_count.set(f"筛选后 {len(file_ids)} / {len(self.included_ids)} 个文件")
+        for index, group_data in enumerate(self.report["analysis"].get("businessGroups", [])):
+            ids = list(dict.fromkeys(key for key in group_data.get("fileIds", []) if key in file_ids))
             if not ids:
                 continue
             finding_count = sum(len(self.findings_by_file.get(file_id, [])) for file_id in set(ids))
-            title = group.get("title", group.get("id"))
+            title = group_data.get("title", group_data.get("id"))
             if finding_count:
                 title += f"　[建议 {finding_count}]"
             parent = self.business.insert("", "end", text=title, open=True, values=("", "", "", "", ""))
+            self.row_groups[parent] = index
             self._insert_path_hierarchy(self.business, parent, ids)
         self._insert_path_hierarchy(self.directory, "", sorted(file_ids, key=self._path))
-        if selected:
-            self._select_file_in_views(selected)
+        self._select_file_in_views(selected, group)
+        self._update_overview()
 
     def _insert_path_hierarchy(self, tree, parent, file_ids):
         if not file_ids:
@@ -356,7 +378,7 @@ class ReportViewer(tk.Tk):
     def _populate_quality(self):
         for finding in self.findings:
             file_id = finding.get("changeId")
-            status = "已验证问题" if finding.get("status") == "verified" else "代码阅读推断"
+            status = "已验证问题" if finding.get("status") == "verified" else "待验证风险"
             item = self.quality.insert(
                 "",
                 "end",
@@ -397,8 +419,7 @@ class ReportViewer(tk.Tk):
         parts = "  +  ".join(f"{key} {value}" for key, value in counts.items())
         self.last_summary = f"当前工作区 {len(self.current_changes)} 项  ·  {self.last_refresh_success:%H:%M:%S}    {parts}"
         self.workspace.set(self.last_summary)
-        if self.scope.frame.winfo_manager() and self.scope_is_summary:
-            self._fill_scope()
+        self._fill_scope()
 
     def _refresh_file_views(self):
         for (tree, item), file_id in self.item_files.items():
@@ -439,20 +460,70 @@ class ReportViewer(tk.Tk):
         text = self._path(file_id) if column == "#0" else self.explanations[file_id].get("summary", "") if column == "#1" else ""
         self.tooltip.schedule(text, event.x_root, event.y_root)
 
+    def _active_tree(self):
+        tab = self.notebook.select()
+        return next((t for t in (self.business, self.directory) if str(t.tab) == tab), None)
+
+    def _tab_changed(self, event):
+        tree = self._active_tree()
+        if not tree:
+            self._set_selected(None)
+            return
+        selected = tree.selection()
+        key = self.item_files.get((tree, selected[0])) if selected else None
+        if self.selected_file and self.selected_file != key:
+            self._select_file_in_views(self.selected_file)
+        else:
+            self._set_selected(key)
+
+    def _set_selected(self, key):
+        self.selected_file = key
+        for button in (self.snapshot_button, self.latest_button):
+            button.configure(state="normal" if key else "disabled")
+
     def _select(self, event):
         tree = event.widget
-        selection = tree.selection()
-        self.selected_file = self.item_files.get((tree, selection[0])) if selection else None
+        if tree is self._active_tree():
+            selection = tree.selection()
+            self._set_selected(self.item_files.get((tree, selection[0])) if selection else None)
 
-    def _select_file_in_views(self, file_id):
+    def _group(self, tree, item):
+        if tree is self.directory:
+            return None
+        while tree.parent(item):
+            item = tree.parent(item)
+        return self.row_groups.get(item)
+
+    def _selected_group(self):
+        tree = self._active_tree()
+        if tree and tree.selection():
+            return self._group(tree, tree.selection()[0])
+        return None
+
+    def _select_file_in_views(self, file_id, group=None):
+        active = self._active_tree()
         for (tree, item), candidate in self.item_files.items():
-            if candidate == file_id:
+            if tree is active and candidate == file_id and (group is None or self._group(tree, item) == group):
                 tree.selection_set(item)
                 tree.focus(item)
                 tree.see(item)
-                if tree == self.business:
-                    break
-        self.selected_file = file_id
+                self._set_selected(file_id)
+                return
+        self._set_selected(None)
+
+    def _review_order(self, file_id):
+        tree = self._active_tree()
+        group = self._selected_group()
+        order = []
+        for (target, item), key in self.item_files.items():
+            if target is not tree or self._group(tree, item) != group:
+                continue
+            parent = tree.parent(item)
+            while parent and tree.item(parent, "open"):
+                parent = tree.parent(parent)
+            if not parent:
+                order.append(key)
+        return group, tuple(dict.fromkeys(order or [file_id]))
 
     def _double_click(self, event):
         tree = event.widget
@@ -498,22 +569,55 @@ class ReportViewer(tk.Tk):
         fact = self.facts.get(file_id, {})
         return fact.get("newPath") or fact.get("oldPath") or ""
 
-    def toggle_reviewed(self):
-        if not self.selected_file:
-            return
+    def _save_review(self, file_id, reviewed):
         try:
-            current = self.state["files"][self.selected_file]["reviewed"]
-            self.state = self.state_store.set_reviewed(self.selected_file, not current)
-            self._refresh_file_views()
+            self.state = self.state_store.set_reviewed(file_id, reviewed)
         except Exception as exc:
-            messagebox.showerror("审阅状态保存失败", str(exc))
+            messagebox.showerror("审阅状态保存失败", str(exc), parent=self)
+            return False
+        if self.only_unread:
+            self._populate_files()
+        else:
+            self._refresh_file_views()
+        return True
+
+    def toggle_reviewed(self):
+        key = self.selected_file
+        if key:
+            self._save_review(key, not self.state["files"][key]["reviewed"])
+
+    def _advance(self, window, key, context):
+        group, order = context
+        if not self._save_review(key, True):
+            return
+        window.advance_button.configure(state="disabled")
+        reviewed = {k for k, item in self.state["files"].items() if item["reviewed"]}
+        following = next_unread(order, key, self._eligible(), reviewed)
+        if following is None:
+            window.advance_button.configure(text="可见范围已审完" if group is None else "本组可见文件已审完")
+            return
+        self.notebook.select(self.directory.tab if group is None else self.business.tab)
+        self._select_file_in_views(following, group)
+        if self._open_snapshot(following, context):
+            window.destroy()
+        else:
+            window.advance_button.configure(text="已保存 · 下一文件无法打开")
+
+    def _comparison(self, file_id, current=False):
+        base = "Git HEAD" if self.report["repository"]["vcs"] == "git" else "SVN BASE"
+        label = f"当前 {base} → 当前工作区 · 说明为当轮分析" if current else f"生成报告时的 {base} → 当时工作区"
+        if self.explanations[file_id]["origin"] == "mixed":
+            label += " · 当轮含此前未提交改动"
+        return label
 
     def open_snapshot(self):
-        if not self.selected_file or self.selected_file not in self.snapshots:
-            messagebox.showinfo("Code Review", "该文件没有可显示的快照，可复制完整路径后使用外部工具")
-            return
+        key = self.selected_file
+        if key:
+            return self._open_snapshot(key, self._review_order(key))
+
+    def _open_snapshot(self, file_id, context):
         try:
-            record = self.snapshots[self.selected_file]
+            record = self.snapshots[file_id]
             before = snapshot_text(self.report_root, record, "before")
             after = snapshot_text(self.report_root, record, "after")
             DiffWindow(
@@ -521,22 +625,29 @@ class ReportViewer(tk.Tk):
                 "当轮快照差异",
                 before,
                 after,
-                file_path=self._path(self.selected_file),
-                comparison="当轮快照 A → B",
-                stale=self.selected_file in self.drift,
-                details=self._details(self.selected_file),
+                file_path=self._path(file_id),
+                comparison=self._comparison(file_id),
+                stale=file_id in self.drift,
+                details=self._details(file_id),
+                advance=lambda window: self._advance(window, file_id, context),
             )
+            return True
         except Exception as exc:
-            self.scope_is_summary = False
-            self._inline([str(exc), self._details(self.selected_file)])
-            self.scope.pack(fill="x", before=self.notebook, padx=6)
+            self._fill_scope()
+            self.page.set_text(f"快照不可用 · {exc}\n{self._details(file_id)}\n\n" +
+                               self.page.notes.get("1.0", "end-1c"))
+            self.page.canvas.yview_moveto(0)
+            if not self.page.expanded:
+                self.page.toggle()
+            return False
 
     def open_latest(self):
         file_id = self.selected_file
         if not file_id or file_id in self.pending:
             return
+        context = self._review_order(file_id)
         job = RefreshController(self, (self.report_root, file_id),
-                                lambda result: self._latest_ready(file_id, result),
+                                lambda result: self._latest_ready(file_id, result, context),
                                 lambda error: self._latest_error(file_id, error), work=load_latest)
         self.pending[file_id] = job
         self._loading_status()
@@ -550,7 +661,7 @@ class ReportViewer(tk.Tk):
         self._loading_status()
         messagebox.showerror("当前差异不可用", f"{self._path(file_id)}\n{error}")
 
-    def _latest_ready(self, file_id, result):
+    def _latest_ready(self, file_id, result, context):
         self.pending.pop(file_id)
         self._loading_status()
         before, after, label, alignment = result
@@ -558,7 +669,8 @@ class ReportViewer(tk.Tk):
             messagebox.showinfo("当前最新差异", f"{self._path(file_id)}\n{label} · 无文本差异")
             return
         DiffWindow(self, "当前最新差异", before, after, file_path=label,
-                   comparison="当前 H → C · 下方为当轮 AI 说明", alignment=alignment,
+                   comparison=self._comparison(file_id, current=True), alignment=alignment,
+                   advance=lambda window: self._advance(window, file_id, context),
                    details=self._details(file_id))
 
     def _details(self, file_id):
@@ -578,7 +690,7 @@ class ReportViewer(tk.Tk):
         if findings:
             lines.extend(["", "质量建议："])
             for finding in findings:
-                status = "已验证问题" if finding.get("status") == "verified" else "代码阅读推断"
+                status = "已验证问题" if finding.get("status") == "verified" else "待验证风险"
                 lines.extend([
                     f"[{finding.get('id')}] {status}",
                     f"依据：{finding.get('basis', '')}",
@@ -586,45 +698,16 @@ class ReportViewer(tk.Tk):
                 ])
         return "\n".join(lines)
 
-    def show_scope(self):
-        if self.scope.frame.winfo_manager():
-            self.scope.pack_forget()
-        else:
-            self._fill_scope()
-            self.scope.pack(fill="x", before=self.notebook, padx=6)
-
     def _fill_scope(self):
-        self.scope_is_summary = True
-        lines = [self.report["analysis"].get("taskSummary", ""), ""]
-        for origin in ("mixed", "unknown", "preexisting"):
-            ids = [file_id for file_id, item in self.explanations.items() if item.get("origin") == origin]
-            lines.append(f"{ORIGIN_LABELS[origin]}：{len(ids)}")
-            for file_id in ids:
-                lines.append(f"• {self._path(file_id)}：{self.explanations[file_id].get('summary', '')}")
-            lines.append("")
-        exclusions = self.report["analysis"].get("exclusions", [])
-        if exclusions:
-            lines.append("补充排除说明：")
-            for item in exclusions:
-                if isinstance(item, dict):
-                    lines.append(f"• {item.get('path') or self._path(item.get('changeId'))}：{item.get('reason', '')}")
-                else:
-                    lines.append(f"• {item}")
-        unresolved = self.report["analysis"].get("unresolved", [])
-        if unresolved:
-            lines.extend(["", "待核实事项："])
-            for item in unresolved:
-                lines.append(f"• {item.get('reason', item) if isinstance(item, dict) else item}")
-        for change in self.current_changes:
-            if change["changeId"] not in self.facts:
-                lines.append(f"快照清单外 · {change.get('newPath') or change.get('oldPath')}")
-        self._inline(lines)
+        paths = {key: self._path(key) for key in self.facts}
+        outside = [item.get("newPath") or item.get("oldPath") for item in self.current_changes
+                   if item["changeId"] not in self.facts]
+        self.page.set_text(scope_text(self.report["analysis"], paths, outside))
 
-    def _inline(self, lines):
-        self.scope.configure(state="normal")
-        self.scope.delete("1.0", "end")
-        self.scope.insert("1.0", "\n".join(lines))
-        self.scope.configure(state="disabled")
+    def toggle_unread_filter(self):
+        self.only_unread = not self.only_unread
+        self.unread_button.configure(text="取消未审筛选" if self.only_unread else "只看未审")
+        self._populate_files()
 
     def _open_quality(self, event=None):
         selection = self.quality.selection()
@@ -635,10 +718,10 @@ class ReportViewer(tk.Tk):
             return
         file_id = finding.get("changeId")
         if file_id not in self.item_files.values():
-            if self.only_drift:
-                self.only_drift = False
-                self.drift_button.configure(text="只看快照后变化")
-                self._populate_files()
+            self.only_unread = self.only_drift = False
+            self.unread_button.configure(text="只看未审")
+            self.drift_button.configure(text="只看快照后变化")
+            self._populate_files()
         self.notebook.select(self.business.tab)
         self._select_file_in_views(file_id)
         self.open_snapshot()
@@ -671,7 +754,7 @@ class ReportViewer(tk.Tk):
 
     def toggle_drift_filter(self):
         self.only_drift = not self.only_drift
-        self.drift_button.configure(text="显示全部文件" if self.only_drift else "只看快照后变化")
+        self.drift_button.configure(text="取消变化筛选" if self.only_drift else "只看快照后变化")
         self._populate_files()
 
     def refresh(self):

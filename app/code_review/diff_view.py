@@ -3,11 +3,12 @@ from __future__ import annotations
 import tkinter as tk
 
 from .diff_engine import difference_blocks, prepare_alignment
-from tkinter.scrolledtext import ScrolledText
+from .review_page import ReviewPage
 
 
 class DiffWindow(tk.Toplevel):
-    def __init__(self, parent, title, before, after, file_path="", comparison="", stale=False, details="", alignment=None):
+    def __init__(self, parent, title, before, after, file_path="", comparison="", stale=False, details="", alignment=None,
+                 advance=None):
         super().__init__(parent)
         self.title(f"{title} · {file_path}" if file_path else title)
         self.geometry("1400x800")
@@ -35,22 +36,15 @@ class DiffWindow(tk.Toplevel):
             ).pack(side="right", fill="x")
         toolbar = tk.Frame(self, bg="#243138")
         toolbar.pack(fill="x")
-        if details:
-            notes = ScrolledText(self, height=5, wrap="word", padx=8, pady=4)
-            notes.insert("1.0", details)
-            notes.configure(state="disabled")
-            notes.pack(fill="x")
-
-            def toggle():
-                if notes.frame.winfo_manager():
-                    notes.pack_forget()
-                    button.configure(text="展开当轮 AI 说明")
-                else:
-                    notes.pack(fill="x", before=body)
-                    button.configure(text="收起当轮 AI 说明")
-
-            button = tk.Button(toolbar, text="收起当轮 AI 说明", command=toggle)
-            button.pack(side="left", padx=4)
+        self.page = ReviewPage(self, toolbar, "当轮 AI 说明", details)
+        self.page.pack(fill="both", expand=True)
+        if not details:
+            self.page.toggle()
+            self.page.toggle_button.pack_forget()
+        if advance:
+            self.advance_button = tk.Button(toolbar, text="标记当轮已审并看下一个未审",
+                                            command=lambda: advance(self))
+            self.advance_button.pack(side="left", padx=4)
         tk.Button(toolbar, text="上一差异块", command=lambda: self.jump(-1)).pack(side="left", padx=4, pady=4)
         tk.Button(toolbar, text="下一差异块", command=lambda: self.jump(1)).pack(side="left", padx=4, pady=4)
         label = f"{len(self.blocks)} 个差异块 · {len(self.diff_rows)} 个非相同对齐行"
@@ -58,8 +52,7 @@ class DiffWindow(tk.Toplevel):
             label = "自动对齐已降级：" + alignment["reason"]
         self.position = tk.Label(toolbar, text=label, bg="#243138", fg="#d6dee2")
         self.position.pack(side="right", padx=10)
-        body = tk.Frame(self)
-        body.pack(fill="both", expand=True)
+        body = self.page.body
         self.left = self._text(body, "修改前")
         self.right = self._text(body, "修改后")
         self.left.pack(side="left", fill="both", expand=True)
@@ -144,6 +137,8 @@ class DiffWindow(tk.Toplevel):
         if not self.blocks:
             return
         self.current = (self.current + direction) % len(self.blocks)
+        if self.page.bar.winfo_ismapped():
+            self.page.canvas.yview_moveto(1)
         start, end = self.blocks[self.current]
         for text in (self.left.text, self.right.text):
             text.tag_remove("active_block", "1.0", "end")

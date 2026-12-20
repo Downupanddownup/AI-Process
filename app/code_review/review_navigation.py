@@ -1,0 +1,46 @@
+"""审阅顺序和范围说明只依赖报告数据。"""
+
+
+def next_unread(order, current, eligible, reviewed):
+    if current not in order:
+        return None
+    index = order.index(current)
+    for candidate in order[index + 1:] + order[:index]:
+        if candidate in eligible and candidate not in reviewed and candidate != current:
+            return candidate
+    return None
+
+
+def scope_text(analysis, paths, outside):
+    items = analysis["fileExplanations"]
+    mixed = [paths[x["changeId"]] for x in items if x["origin"] == "mixed"]
+    total = sum(x["origin"] in ("ai", "mixed") for x in items)
+    lines = [analysis.get("taskSummary", ""), f"纳入 {total} 个文件，其中 {total-len(mixed)} 个仅本轮修改。"]
+    if mixed:
+        lines.append(f"含此前未提交改动 {len(mixed)} 个，双栏显示累计差异 · " + "、".join(mixed))
+    excluded = {}
+    pending = {}
+    for item in items:
+        if item["origin"] in ("preexisting", "unknown"):
+            group = excluded if item["origin"] == "preexisting" else pending
+            group[paths[item["changeId"]]] = item.get("summary", "")
+    for key, group in (("exclusions", excluded), ("unresolved", pending)):
+        for entry in analysis.get(key, []):
+            if isinstance(entry, dict):
+                path = entry.get("path") or paths.get(entry.get("changeId"))
+                reason = entry.get("reason", "")
+                if path:
+                    group[path] = reason or group.get(path, "")
+                elif reason:
+                    group.setdefault(reason, "")
+            else:
+                group.setdefault(str(entry), "")
+    for label, group in (("原有排除", excluded), ("待核实", pending)):
+        by_reason = {}
+        for path, reason in group.items():
+            by_reason.setdefault(reason, []).append(path)
+        for reason, names in by_reason.items():
+            lines.append(f"{label} {len(names)} 项 · " + "、".join(names) + (f"（{reason}）" if reason else ""))
+    if outside:
+        lines.append("当前快照清单外 · " + "、".join(dict.fromkeys(outside)))
+    return "\n".join(lines)
