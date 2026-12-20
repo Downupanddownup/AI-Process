@@ -17,6 +17,9 @@
     "vcs/svn.py",
     "review_page.py",
     "review_navigation.py",
+    "review_feedback.py",
+    "feedback_dialog.py",
+    "source_editor.py",
     "viewer_theme.py"
   ]
 }

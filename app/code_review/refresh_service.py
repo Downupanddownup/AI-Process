@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
@@ -59,14 +60,28 @@ def match_change(snapshot, statuses):
     return candidates[0] if candidates else None
 
 
-def latest_texts(report_root: str | Path, change_id: str) -> tuple[str, str, str]:
+@dataclass(frozen=True)
+class LatestTextResult:
+    before: str
+    after: str
+    label: str
+    before_path: str | None = None
+    after_path: str | None = None
+
+    def __iter__(self):
+        yield self.before
+        yield self.after
+        yield self.label
+
+
+def latest_texts(report_root: str | Path, change_id: str) -> LatestTextResult:
     from .snapshot_store import decode_text, normalize_newlines
 
     report, adapter = _adapter(Path(report_root))
     snapshot = next(item for item in report["snapshots"] if item["changeId"] == change_id)
     match = match_change(snapshot, adapter.statuses())
     if match is None:
-        return "", "", "当前工作区无此文件变化"
+        return LatestTextResult("", "", "当前工作区无此文件变化")
     if match.newPath and not (adapter.root / match.newPath).is_file():
         raise VcsError(f"当前文件已不可读，请刷新：{match.newPath}")
     before = normalize_newlines(decode_text(adapter.base_bytes(match))[0])
@@ -74,4 +89,4 @@ def latest_texts(report_root: str | Path, change_id: str) -> tuple[str, str, str
     label = match.newPath or match.oldPath
     if match.changeType == "renamed":
         label = f"{match.oldPath} → {match.newPath}"
-    return before, after, label
+    return LatestTextResult(before, after, label, match.oldPath or match.newPath, match.newPath)

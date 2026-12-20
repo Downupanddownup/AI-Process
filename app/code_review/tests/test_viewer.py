@@ -8,7 +8,7 @@ from tkinter import font as tkfont
 import unittest
 from unittest.mock import Mock, patch
 
-from app.code_review.diff_view import DiffWindow
+from app.code_review.diff_view import DiffWindow, source_selection
 from app.code_review.viewer_theme import COLORS, Toolbar, ViewerTheme
 from app.code_review.viewer_main import enable_system_dpi
 from app.code_review.review_navigation import file_neighbors, scope_text
@@ -67,6 +67,36 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(("finding",), ReportViewer._file_tags(viewer, "a"))
         viewer.findings_by_file.clear()
         self.assertEqual(("reviewed",), ReportViewer._file_tags(viewer, "a"))
+
+    def test_source_selection_restores_real_code_and_skips_alignment_rows(self):
+        rows = [
+            {"leftNumber": 1, "left": "  alpha", "rightNumber": 1, "right": "  alpha"},
+            {"leftNumber": None, "left": None, "rightNumber": 2, "right": "\t中文"},
+            {"leftNumber": 2, "left": "old", "rightNumber": 3, "right": "last"},
+        ]
+        text = tk.Text(self.root)
+        for number, row in enumerate(rows, 1):
+            for side, number_key in (("left", "leftNumber"), ("right", "rightNumber")):
+                self.assertIn(number_key, row)
+            value = row["right"]
+            line = row["rightNumber"]
+            prefix = f"{line:>5} │ " if line is not None else "      │ "
+            text.insert(f"{number}.0", prefix + (value or "") + "\n")
+        text.tag_add("sel", "1.10", "3.12")
+        self.assertEqual(("alpha\n\t中文\nlast", 1, 3), source_selection(text, rows, "after"))
+        text.tag_remove("sel", "1.0", "end")
+        text.tag_add("sel", "1.0", "2.0")
+        self.assertEqual(("  alpha", 1, 1), source_selection(text, rows, "after"))
+        text.tag_remove("sel", "1.0", "end")
+        text.tag_add("sel", "1.0", "1.8")
+        with self.assertRaises(ValueError):
+            source_selection(text, rows, "after")
+        text.tag_remove("sel", "1.0", "end")
+        text.tag_add("sel", "1.10", "3.11")
+        code, first, last = source_selection(text, rows, "before")
+        self.assertEqual("alpha\nold", code)
+        self.assertEqual((1, 2), (first, last))
+        text.destroy()
 
     def test_block_navigation_highlights_both_sides(self):
         window = DiffWindow(self.root, "test", "a\nb\nkeep\nc", "x\ny\nkeep\nz", details="说明")
@@ -217,6 +247,74 @@ class ViewerTests(unittest.TestCase):
                 self.assertEqual(ids[0], d.file_id)
             finally:
                 w._close()
+
+    def test_quality_context_menu_uses_right_clicked_finding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = git_repo(root / "repo")
+            facts = export_facts(repo, "git")
+            analysis = analysis_for(facts)
+            file_id = facts["changes"][0]["changeId"]
+            analysis["qualityFindings"] = [
+                {"id": "F-A", "changeId": file_id, "basis": "A 依据", "consequence": "A 后果", "status": "inference"},
+                {"id": "F-B", "changeId": file_id, "basis": "B 完整依据", "consequence": "B 完整后果", "status": "verified"},
+            ]
+            analysis_path = root / "analysis.json"
+            write_json_atomic(analysis_path, analysis)
+            result = build_report(repo, root / "theme", "git", analysis_path, facts["factsFingerprint"])
+            with patch.object(ReportViewer, "refresh", lambda self: None):
+                window = ReportViewer(result["reportRoot"])
+            try:
+                items = window.quality.get_children()
+                event = SimpleNamespace(y=20, x_root=10, y_root=10)
+                with patch.object(window.quality, "identify_row", return_value=items[1]), \
+                        patch("app.code_review.report_view.tk.Menu") as menu_type, \
+                        patch("app.code_review.report_view.open_feedback") as feedback:
+                    window._quality_popup(event)
+                    self.assertEqual((items[1],), window.quality.selection())
+                    menu_type.return_value.add_command.call_args.kwargs["command"]()
+                reference = feedback.call_args.args[2]
+                self.assertEqual("F-B", reference.finding_id)
+                self.assertEqual("B 完整依据", reference.basis)
+                self.assertEqual("B 完整后果", reference.consequence)
+                self.assertEqual("verified", reference.status)
+            finally:
+                window._close()
+
+    def test_business_order_allows_repeated_directories_and_drives_navigation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = git_repo(root / "repo")
+            for relative in ("A/x.py", "B/y.py", "A/z.py"):
+                target = repo / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(relative + "\n", encoding="utf-8")
+            facts = export_facts(repo, "git")
+            analysis = analysis_for(facts)
+            by_path = {item["newPath"] or item["oldPath"]: item["changeId"] for item in facts["changes"]}
+            ordered = [by_path[path] for path in ("A/x.py", "B/y.py", "A/z.py")]
+            analysis["businessGroups"] = [{"id": "ordered", "title": "推荐阅读", "fileIds": ordered}]
+            analysis_path = root / "analysis.json"
+            write_json_atomic(analysis_path, analysis)
+            result = build_report(repo, root / "theme", "git", analysis_path, facts["factsFingerprint"])
+            with patch.object(ReportViewer, "refresh", lambda self: None):
+                window = ReportViewer(result["reportRoot"])
+            try:
+                window.notebook.select(window.business.tab)
+                group = window.business.get_children()[0]
+                self.assertEqual(["A/", "B/", "A/"], [window.business.item(item, "text")
+                                                        for item in window.business.get_children(group)])
+                visible = [file_id for (tree, _), file_id in window.item_files.items() if tree is window.business]
+                self.assertEqual(ordered, visible)
+                window._select_file_in_views(ordered[0], 0)
+                self.assertEqual((0, tuple(ordered)), window._review_order(ordered[0]))
+                window.notebook.select(window.directory.tab)
+                window._select_file_in_views(ordered[0])
+                _, directory_order = window._review_order(ordered[0])
+                directory_paths = [window._path(file_id) for file_id in directory_order]
+                self.assertEqual(sorted(directory_paths), directory_paths)
+            finally:
+                window._close()
 
     def test_ellipsize_preserves_short_text_and_limits_long_text(self):
         font = tkfont.nametofont("TkDefaultFont")

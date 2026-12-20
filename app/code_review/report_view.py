@@ -5,7 +5,7 @@ from datetime import datetime
 import os
 from pathlib import Path, PurePosixPath
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from .viewer_theme import COLORS as C, Toolbar, theme
 from .review_page import ReviewPage
@@ -13,11 +13,21 @@ from .review_navigation import file_neighbors, scope_text
 
 from .diff_engine import prepare_alignment
 from .diff_view import DiffWindow
+from .feedback_dialog import open_feedback
 from .models import read_json
 from .refresh_controller import RefreshController
-from .refresh_service import latest_texts
+from .refresh_service import LatestTextResult, latest_texts
+from .review_feedback import QualityReference
 from .review_state import ReviewStateStore
 from .snapshot_store import snapshot_text
+from .source_editor import (
+    SourceEditorError,
+    launch_source_editor,
+    load_source_editor,
+    resolve_source_path,
+    save_source_editor,
+    source_editor_candidate,
+)
 
 CHANGE_LABELS = {
     "added": "新增",
@@ -36,8 +46,11 @@ ORIGIN_LABELS = {
 
 def load_latest(request):
     root, file_id = request
-    before, after, label = latest_texts(root, file_id)
-    return before, after, label, prepare_alignment(before, after)
+    result = latest_texts(root, file_id)
+    before, after, label = result
+    paths = ({"before": result.before_path, "after": result.after_path}
+             if isinstance(result, LatestTextResult) else {"before": None, "after": None})
+    return before, after, label, paths, prepare_alignment(before, after)
 
 
 def ellipsize(text: str, font, width: int) -> str:
@@ -241,6 +254,7 @@ class ReportViewer(tk.Tk):
         tree.tab = frame
         tree.bind("<Double-1>", self._open_quality)
         tree.bind("<Return>", self._open_quality)
+        tree.bind("<Button-3>", self._quality_popup)
         return tree
 
     def _current_tree(self, parent):
@@ -298,13 +312,34 @@ class ReportViewer(tk.Tk):
                 title += f"　[建议 {finding_count}]"
             parent = self.business.insert("", "end", text=title, open=True, tags=("group",), values=("", "", "", "", ""))
             self.row_groups[parent] = index
-            self._insert_path_hierarchy(self.business, parent, ids)
+            self._insert_business_paths(parent, ids)
         self._insert_path_hierarchy(self.directory, "", sorted(file_ids, key=self._path))
         for tree in (self.business, self.directory):
             self._resize_tree(tree)
         self._select_file_in_views(selected, group)
         self._update_overview()
         self._sync_windows()
+
+    def _insert_business_paths(self, parent, file_ids):
+        chain = []
+        for file_id in file_ids:
+            parts = normalized_parts(self._path(file_id))
+            directories = parts[:-1]
+            common = 0
+            for (stored_part, _), part in zip(chain, directories):
+                if stored_part != part:
+                    break
+                common += 1
+            chain = chain[:common]
+            directory_parent = chain[-1][1] if chain else parent
+            for part in directories[common:]:
+                item = self.business.insert(
+                    directory_parent, "end", text=part + "/", open=True,
+                    tags=("directory",), values=("", "", "", "", ""),
+                )
+                chain.append((part, item))
+                directory_parent = item
+            self._insert_file(self.business, directory_parent, file_id, parts[-1])
 
     def _insert_path_hierarchy(self, tree, parent, file_ids):
         if not file_ids:
@@ -562,6 +597,8 @@ class ReportViewer(tk.Tk):
         menu = tk.Menu(self, tearoff=False)
         menu.add_command(label="查看说明与当轮快照差异", command=self.open_snapshot)
         menu.add_command(label="查看当前最新差异", command=self.open_latest)
+        menu.add_command(label="查看源码（当前文件）", command=lambda: self.view_source(file_id))
+        menu.add_command(label="设置源码编辑器…", command=self.configure_source_editor)
         menu.add_command(
             label=f"查看关联质量建议（{len(self.findings_by_file.get(file_id, []))}）",
             command=self.show_file_findings,
@@ -621,16 +658,22 @@ class ReportViewer(tk.Tk):
             self._open_snapshot(target, window.context, window)
 
     def _display(self, key, context, current, result, window=None):
-        before, after, path, alignment = result
+        before, after, path, source_paths, alignment = result
         if current and not before and not after:
             path = self._path(key) + " · " + path
+        repository = Path(self.report["repository"]["projectPath"])
+        absolute_paths = {
+            side: str(repository / relative) if relative else None
+            for side, relative in source_paths.items()
+        }
         fields = dict(file_path=path, comparison=self._comparison(key, current),
                       stale=not current and key in self.drift, details=self._details(key),
-                      alignment=alignment, file_id=key)
+                      alignment=alignment, file_id=key, source_paths=absolute_paths)
         if window is None:
             title = "当前最新差异" if current else "当轮快照差异"
             window = DiffWindow(self, title, before, after, context=context, current_mode=current,
-                                navigate=self._navigate, review=self._toggle_file, **fields)
+                                navigate=self._navigate, review=self._toggle_file,
+                                report_root=self.report_root, report_id=self.report["reportId"], **fields)
         else:
             window.display_file(before, after, **fields)
             group, _ = context
@@ -655,7 +698,9 @@ class ReportViewer(tk.Tk):
             record = self.snapshots[file_id]
             before = snapshot_text(self.report_root, record, "before")
             after = snapshot_text(self.report_root, record, "after")
-            result = before, after, self._path(file_id), prepare_alignment(before, after)
+            paths = {"before": record.get("beforePath") or record.get("oldPath"),
+                     "after": record.get("afterPath") or record.get("newPath")}
+            result = before, after, self._path(file_id), paths, prepare_alignment(before, after)
             self._display(file_id, context, False, result, window)
             return True
         except Exception as exc:
@@ -741,6 +786,24 @@ class ReportViewer(tk.Tk):
         self.unread_button.configure(text="取消未审筛选" if self.only_unread else "只看未审")
         self._populate_files()
 
+    def _quality_popup(self, event):
+        item = self.quality.identify_row(event.y)
+        finding = self.quality_items.get(item)
+        if not finding:
+            return "break"
+        self.quality.selection_set(item)
+        self.quality.focus(item)
+        reference = QualityReference(
+            self.report["reportId"], finding.get("id", ""), finding.get("status", "inference"),
+            self._path(finding.get("changeId")), finding.get("location", ""),
+            finding.get("basis", ""), finding.get("consequence", ""),
+        )
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="引用此建议并追加审阅意见",
+                         command=lambda: open_feedback(self, self.report_root, reference))
+        menu.post(event.x_root, event.y_root)
+        return "break"
+
     def _open_quality(self, event=None):
         selection = self.quality.selection()
         if not selection:
@@ -783,6 +846,57 @@ class ReportViewer(tk.Tk):
             os.startfile(target.parent)
         except OSError as exc:
             messagebox.showerror("无法打开目录", str(exc))
+
+    def view_source(self, file_id=None):
+        key = file_id or self.selected_file
+        if not key:
+            return
+        try:
+            source = resolve_source_path(self.report["repository"]["projectPath"], self.facts[key])
+        except SourceEditorError as exc:
+            messagebox.showerror("无法查看当前源码", str(exc), parent=self)
+            return
+        try:
+            editor = load_source_editor()
+        except SourceEditorError as exc:
+            messagebox.showerror("源码编辑器配置不可用", str(exc), parent=self)
+            editor = ""
+        if not editor or not Path(editor).is_absolute() or not Path(editor).is_file():
+            editor, _ = self._choose_source_editor()
+            if not editor:
+                return
+        try:
+            launch_source_editor(editor, source)
+        except SourceEditorError as exc:
+            messagebox.showerror("无法启动源码编辑器", str(exc), parent=self)
+            return
+        self.sync_status.set(f"已请求源码编辑器打开：{source}")
+
+    def configure_source_editor(self):
+        editor, saved = self._choose_source_editor()
+        if editor and saved:
+            self.sync_status.set(f"源码编辑器已设置：{editor}")
+
+    def _choose_source_editor(self):
+        candidate = source_editor_candidate()
+        options = {"parent": self, "title": "选择源码编辑器（例如 IDEA 的 idea64.exe）",
+                   "filetypes": (("可执行程序", "*.exe"), ("所有文件", "*.*"))}
+        if candidate:
+            options["initialdir"] = str(Path(candidate).parent)
+            options["initialfile"] = Path(candidate).name
+        editor = filedialog.askopenfilename(**options)
+        if not editor:
+            return "", False
+        try:
+            save_source_editor(editor)
+        except SourceEditorError as exc:
+            messagebox.showerror(
+                "源码编辑器配置保存失败",
+                f"{exc}\n\n所选程序仅在本次打开中生效，其他报告仍会使用原配置。",
+                parent=self,
+            )
+            return editor, False
+        return editor, True
 
     def toggle_drift_filter(self):
         self.only_drift = not self.only_drift

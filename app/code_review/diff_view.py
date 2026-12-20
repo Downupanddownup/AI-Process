@@ -1,21 +1,64 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from .viewer_theme import COLORS as C, Toolbar, theme
 
 from .diff_engine import difference_blocks, prepare_alignment
+from .feedback_dialog import open_feedback
+from .review_feedback import CodeReference
 from .review_page import ReviewPage
+
+
+def source_selection(text, rows, side):
+    selected = text.tag_ranges("sel")
+    if not selected:
+        raise ValueError("请先在代码区域选中要引用的内容。")
+    start_line, start_column = map(int, text.index(selected[0]).split("."))
+    end_line, end_column = map(int, text.index(selected[1]).split("."))
+    if (start_line, start_column) == (end_line, end_column):
+        raise ValueError("选区为空，请重新选择代码。")
+    value_key = "right" if side == "after" else "left"
+    number_key = "rightNumber" if side == "after" else "leftNumber"
+    if end_column == 0 and end_line > start_line:
+        end_line -= 1
+        end_column = 8 + len(rows[end_line - 1].get(value_key) or "")
+    segments = []
+    for display_line in range(start_line, end_line + 1):
+        if display_line < 1 or display_line > len(rows):
+            continue
+        row = rows[display_line - 1]
+        value = row.get(value_key)
+        line_number = row.get(number_key)
+        if value is None or line_number is None:
+            continue
+        first = 8 if display_line > start_line else max(8, start_column)
+        last = 8 + len(value) if display_line < end_line else min(end_column, 8 + len(value))
+        if first > last:
+            continue
+        if first == last and value:
+            continue
+        if first == last and not value and start_line == end_line:
+            continue
+        if display_line == end_line and end_column <= 8 and end_line != start_line:
+            continue
+        segments.append((line_number, value[first - 8:last - 8]))
+    if not segments:
+        raise ValueError("选区只包含行号或差异对齐占位，请选中实际代码。")
+    return "\n".join(value for _, value in segments), segments[0][0], segments[-1][0]
 
 
 class DiffWindow(tk.Toplevel):
     def __init__(self, parent, title, before, after, file_path="", comparison="", stale=False, details="", alignment=None,
-                 file_id=None, context=None, current_mode=False, navigate=None, review=None):
+                 file_id=None, context=None, current_mode=False, navigate=None, review=None,
+                 report_root=None, report_id=None, source_paths=None):
         super().__init__(parent)
         self.caption = title
         self.context = context
         self.current_mode = current_mode
+        self.report_root = report_root
+        self.report_id = report_id
         self.loading = False
         self.look = theme(self)
         self.look.size_window(self, 1400, 800)
@@ -50,9 +93,10 @@ class DiffWindow(tk.Toplevel):
         self._connect_scrolling()
         for text in (self.left.text, self.right.text):
             text.bind("<MouseWheel>", self._wheel)
+            text.bind("<Button-3>", lambda event, target=text: self._quote_popup(event, target))
             for sequence in ("<Up>", "<Down>", "<Prior>", "<Next>"):
                 text.bind(sequence, self._key_scroll)
-        self.display_file(before, after, file_path, comparison, stale, details, alignment, file_id)
+        self.display_file(before, after, file_path, comparison, stale, details, alignment, file_id, source_paths)
 
     def set_navigation(self, previous, following, position, reviewed):
         self.previous_button.configure(state="normal" if previous and not self.loading else "disabled")
@@ -62,8 +106,9 @@ class DiffWindow(tk.Toplevel):
                                      text="撤销已审" if reviewed else "标记当轮已审",
                                      state="disabled" if self.loading else "normal")
 
-    def display_file(self, before, after, file_path, comparison, stale, details, alignment, file_id):
+    def display_file(self, before, after, file_path, comparison, stale, details, alignment, file_id, source_paths=None):
         alignment = alignment or prepare_alignment(before, after)
+        self.source_paths = source_paths or {"before": file_path, "after": file_path}
         self.rows = self._plain_rows(before, after) if alignment["downgraded"] else alignment["rows"]
         self.blocks = difference_blocks(self.rows)
         self.diff_rows = [i for i, row in enumerate(self.rows) if row["kind"] != "equal"]
@@ -89,6 +134,26 @@ class DiffWindow(tk.Toplevel):
             text.xview_moveto(0)
             text.yview_moveto(0)
         self.jump(1)
+
+    def _quote_popup(self, event, text):
+        side = "after" if text is self.right.text else "before"
+        try:
+            code, first_line, last_line = source_selection(text, self.rows, side)
+        except ValueError as exc:
+            messagebox.showinfo("无法引用代码", str(exc), parent=self)
+            return "break"
+        path = self.source_paths.get(side)
+        if not path or not self.report_root or not self.report_id:
+            messagebox.showinfo("无法引用代码", "当前内容没有可引用的源文件路径。", parent=self)
+            return "break"
+        mode = "当前差异" if self.current_mode else "当轮快照"
+        comparison = mode + ("·修改后" if side == "after" else "·修改前")
+        reference = CodeReference(self.report_id, comparison, path, first_line, last_line, code)
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="引用选中代码并追加审阅意见",
+                         command=lambda: open_feedback(self, self.report_root, reference))
+        menu.post(event.x_root, event.y_root)
+        return "break"
 
     def _plain_rows(self, before, after):
         left, right = before.splitlines(), after.splitlines()
