@@ -1,7 +1,7 @@
 当前主题目录：{{topicDir}}
 
 ## 通用解读提示
-{{scaleSummary}}
+{{scaleSummary}}{{codeReviewReportHint}}
 
 沟通主线（根目录，按时序阅读）：
   - 需求.txt — 原始需求说明，最优先读

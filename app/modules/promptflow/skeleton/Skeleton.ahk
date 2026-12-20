@@ -80,7 +80,7 @@ class Skeleton {
     ; 段 id → 用到的占位符名。值由占位引擎结合运行环境解释
     ; 块（flow.json 引用的）也在此登记，虽然它们不在 Layouts 里
     static Bindings := Map(
-        "brief",              ["filePath", "nextVersionFile", "scaleSummary", "topicDir"],
+        "brief",              ["filePath", "nextVersionFile", "scaleSummary", "codeReviewReportHint", "topicDir"],
         "manifest_block",     ["fileManifest"],
         "end_open_generated", ["openMdScript", "windowId"],
         "end_open_fixed",     ["openMdScript", "windowId", "resultFilePath"],

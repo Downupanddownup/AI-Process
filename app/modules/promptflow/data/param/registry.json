@@ -32,6 +32,11 @@
     "rule": "manifest.summary",
     "source": "ContextRebuildManifest.Build(dir).Summary"
   },
+  "codeReviewReportHint": {
+    "meaning": "折叠代码审查报告时的按需阅读指导；无折叠报告时为空",
+    "rule": "manifest.codeReviewReportHint",
+    "source": "skeleton/parts/code_review_report_hint.txt，由 CollapsedReportCount 决定是否装配"
+  },
   "fileManifest": {
     "meaning": "主题目录的完整文件清单",
     "rule": "manifest.text",

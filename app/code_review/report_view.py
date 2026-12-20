@@ -307,13 +307,14 @@ class ReportViewer(tk.Tk):
             if not ids:
                 continue
             finding_count = sum(len(self.findings_by_file.get(file_id, [])) for file_id in set(ids))
-            title = group_data.get("title", group_data.get("id"))
+            title = f"{group_data.get('title', group_data.get('id'))}（共 {len(ids)} 个文件）"
             if finding_count:
                 title += f"　[建议 {finding_count}]"
             parent = self.business.insert("", "end", text=title, open=True, tags=("group",), values=("", "", "", "", ""))
             self.row_groups[parent] = index
             self._insert_business_paths(parent, ids)
         self._insert_path_hierarchy(self.directory, "", sorted(file_ids, key=self._path))
+        self._number_directory_files()
         for tree in (self.business, self.directory):
             self._resize_tree(tree)
         self._select_file_in_views(selected, group)
@@ -322,7 +323,7 @@ class ReportViewer(tk.Tk):
 
     def _insert_business_paths(self, parent, file_ids):
         chain = []
-        for file_id in file_ids:
+        for number, file_id in enumerate(file_ids, 1):
             parts = normalized_parts(self._path(file_id))
             directories = parts[:-1]
             common = 0
@@ -339,7 +340,12 @@ class ReportViewer(tk.Tk):
                 )
                 chain.append((part, item))
                 directory_parent = item
-            self._insert_file(self.business, directory_parent, file_id, parts[-1])
+            self._insert_file(self.business, directory_parent, file_id, f"{number}. {parts[-1]}")
+
+    def _number_directory_files(self):
+        items = [key for key in self.item_files if key[0] is self.directory]
+        for number, key in enumerate(items, 1):
+            self.display_names[key] = f"{number}. {self.display_names[key]}"
 
     def _insert_path_hierarchy(self, tree, parent, file_ids):
         if not file_ids:
@@ -410,13 +416,13 @@ class ReportViewer(tk.Tk):
         self.display_names[(tree, item)] = display
 
     def _populate_quality(self):
-        for finding in self.findings:
+        for number, finding in enumerate(self.findings, 1):
             file_id = finding.get("changeId")
             status = "已验证问题" if finding.get("status") == "verified" else "待验证风险"
             item = self.quality.insert(
                 "",
                 "end",
-                text=finding.get("id", ""),
+                text=f"{number}. {finding.get('id', '')}",
                 values=(
                     self._path(file_id),
                     "／".join(self.file_groups.get(file_id, [])),
@@ -431,7 +437,7 @@ class ReportViewer(tk.Tk):
         for item in self.current.get_children():
             self.current.delete(item)
         counts = Counter()
-        for change in self.current_changes:
+        for number, change in enumerate(self.current_changes, 1):
             file_id = change.get("changeId")
             explanation = self.explanations.get(file_id)
             if explanation is None:
@@ -446,7 +452,7 @@ class ReportViewer(tk.Tk):
             self.current.insert(
                 "",
                 "end",
-                text=change.get("newPath") or change.get("oldPath") or "",
+                text=f"{number}. {change.get('newPath') or change.get('oldPath') or ''}",
                 values=(CHANGE_LABELS.get(change.get("changeType"), change.get("changeType", "未知")), relation),
             )
 

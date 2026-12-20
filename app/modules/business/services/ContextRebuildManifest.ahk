@@ -24,10 +24,7 @@ class ContextRebuildManifest {
         summary := "文件 " fileCount " 份；可读取文本 " FormatByteSize(textBytes)
             . "；二进制文件 " binaryFileCount " 份。"
         if (collapsedReportCount > 0) {
-            summary .= "已折叠代码审查报告 " collapsedReportCount " 份。`n`n"
-                . "清单中标注「代码审查报告」的目录是独立生成物，默认跳过内部文件。"
-                . "需要核对某轮变更或质量建议时按需读 data/report.json；核对进度时读 state/review.json；"
-                . "只有核实具体差异时才读取对应快照。"
+            summary .= "已折叠代码审查报告 " collapsedReportCount " 份。"
         }
         return Map(
             "Entries", entries,

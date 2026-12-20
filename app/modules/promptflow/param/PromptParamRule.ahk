@@ -24,6 +24,17 @@ class PromptParamRule {
             ; RTrim：规则的值会插在段中间，末尾换行会与拼装的分隔符叠成多一个空行
             return RTrim(ContextRebuildManifest.Build(env.TopicDir)["Summary"], "`r`n")
         }
+        if (rule = "manifest.codeReviewReportHint") {
+            manifest := ContextRebuildManifest.Build(env.TopicDir)
+            if (manifest["CollapsedReportCount"] = 0) {
+                return ""
+            }
+            path := Skeleton.DataDir "\parts\code_review_report_hint.txt"
+            if !FileExist(path) {
+                throw Error("代码审查报告提示词片段不存在：" path)
+            }
+            return "`n`n" RTrim(FileRead(path, "UTF-8"), "`r`n")
+        }
         if (rule = "manifest.text") {
             return RTrim(ContextRebuildManifest.Build(env.TopicDir)["ManifestText"], "`r`n")
         }

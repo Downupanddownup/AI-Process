@@ -266,6 +266,7 @@ class ViewerTests(unittest.TestCase):
                 window = ReportViewer(result["reportRoot"])
             try:
                 items = window.quality.get_children()
+                self.assertEqual(["1. F-A", "2. F-B"], [window.quality.item(item, "text") for item in items])
                 event = SimpleNamespace(y=20, x_root=10, y_root=10)
                 with patch.object(window.quality, "identify_row", return_value=items[1]), \
                         patch("app.code_review.report_view.tk.Menu") as menu_type, \
@@ -302,10 +303,15 @@ class ViewerTests(unittest.TestCase):
             try:
                 window.notebook.select(window.business.tab)
                 group = window.business.get_children()[0]
+                self.assertIn("共 3 个文件", window.business.item(group, "text"))
                 self.assertEqual(["A/", "B/", "A/"], [window.business.item(item, "text")
                                                         for item in window.business.get_children(group)])
                 visible = [file_id for (tree, _), file_id in window.item_files.items() if tree is window.business]
                 self.assertEqual(ordered, visible)
+                business_names = [value for (tree, _), value in window.display_names.items() if tree is window.business]
+                self.assertEqual(["1. x.py", "2. y.py", "3. z.py"], business_names)
+                directory_names = [value for (tree, _), value in window.display_names.items() if tree is window.directory]
+                self.assertEqual(list(range(1, 5)), [int(value.split(".", 1)[0]) for value in directory_names])
                 window._select_file_in_views(ordered[0], 0)
                 self.assertEqual((0, tuple(ordered)), window._review_order(ordered[0]))
                 window.notebook.select(window.directory.tab)
@@ -313,6 +319,11 @@ class ViewerTests(unittest.TestCase):
                 _, directory_order = window._review_order(ordered[0])
                 directory_paths = [window._path(file_id) for file_id in directory_order]
                 self.assertEqual(sorted(directory_paths), directory_paths)
+                window.toggle_unread_filter()
+                window.toggle_reviewed()
+                remaining_names = [value for (tree, _), value in window.display_names.items() if tree is window.business]
+                self.assertEqual(["1. y.py", "2. z.py"], remaining_names)
+                self.assertIn("共 2 个文件", window.business.item(window.business.get_children()[0], "text"))
             finally:
                 window._close()
 
@@ -378,6 +389,8 @@ class ViewerTests(unittest.TestCase):
                 for tree, item in drift_items:
                     self.assertEqual("快照后已修改", tree.item(item, "values")[2])
                 self.assertIn("快照后变化 1", window.sync_status.get())
+                current_items = window.current.get_children()
+                self.assertEqual(["1.", "2."], [window.current.item(item, "text").split()[0] for item in current_items])
                 window._select_file_in_views(first_id)
                 window.toggle_reviewed()
                 self.assertTrue(window.state["files"][first_id]["reviewed"])
