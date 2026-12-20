@@ -48,7 +48,7 @@ def _copy_template(package_root: Path, viewer_root: Path) -> None:
 
 
 def _launcher() -> str:
-    return "@echo off\r\nsetlocal\r\npushd \"%~dp0\"\r\npython -m viewer.viewer_main %*\r\nif errorlevel 1 (\r\n  echo.\r\n  echo Code Review report failed to start. Review the error above.\r\n  pause\r\n)\r\npopd\r\n"
+    return "@echo off\r\nsetlocal\r\npushd \"%~dp0\"\r\nwhere pythonw >nul 2>nul\r\nif errorlevel 1 (\r\n  echo Code Review report failed to start: pythonw.exe was not found.\r\n  pause\r\n  exit /b 1\r\n)\r\nstart \"Code Review\" /D \"%~dp0\" pythonw -m viewer.viewer_main %*\r\nif errorlevel 1 (\r\n  echo.\r\n  echo Code Review report failed to start.\r\n  pause\r\n)\r\npopd\r\n"
 
 
 def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path: str | Path,

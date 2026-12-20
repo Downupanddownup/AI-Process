@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
+import subprocess
 from pathlib import Path
 from typing import Protocol
 
@@ -29,14 +30,46 @@ class ChangeFact:
         return asdict(self)
 
 
+def run_vcs(args, cwd=None, check=True):
+    process = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if check and process.returncode:
+        raise VcsError(process.stderr.decode("utf-8", "replace").strip() or f"{args[0]} 命令失败")
+    return process
+
+
+@dataclass
+class ChangeStatus:
+    vcs: str
+    changeType: str
+    oldPath: str | None
+    newPath: str | None
+    status: str
+    staged: bool = False
+    unstaged: bool = False
+
+    @property
+    def changeId(self):
+        return change_id(self.vcs, self.changeType, self.oldPath, self.newPath)
+
+    def to_dict(self):
+        return dict(asdict(self), changeId=self.changeId)
+
+    def with_contents(self, adapter):
+        return make_fact(self.vcs, self.changeType, self.oldPath, self.newPath, self.status,
+                         adapter.base_bytes(self), adapter.current_bytes(self), self.staged, self.unstaged)
+
+
 class WorkingCopy(Protocol):
+    def statuses(self) -> list[ChangeStatus]: ...
+
     vcs: str
     root: Path
 
     def changes(self) -> list[ChangeFact]: ...
-    def base_bytes(self, change: ChangeFact) -> bytes: ...
-    def current_bytes(self, change: ChangeFact) -> bytes: ...
-    def current_diff(self, change: ChangeFact) -> bytes: ...
+    def base_bytes(self, change: ChangeFact | ChangeStatus) -> bytes: ...
+    def current_bytes(self, change: ChangeFact | ChangeStatus) -> bytes: ...
+    def current_diff(self, change: ChangeFact | ChangeStatus) -> bytes: ...
 
 
 def content_hash(data: bytes) -> str:

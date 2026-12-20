@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .detect_vcs import open_working_copy
 from .models import read_json
-from .vcs.working_copy import unified_diff
+from .vcs.working_copy import VcsError
 
 
 def _adapter(report_root: Path):
@@ -17,11 +17,15 @@ def _adapter(report_root: Path):
 def refresh_report(report_root: str | Path) -> dict:
     root = Path(report_root)
     report, adapter = _adapter(root)
-    current = adapter.changes()
+    current = adapter.statuses()
     drift = []
     for snapshot in report.get("snapshots", []):
         path = snapshot.get("afterPath") or snapshot.get("newPath")
         if not path:
+            old = snapshot.get("beforePath") or snapshot.get("oldPath")
+            if old and (adapter.root / old).is_file():
+                digest = hashlib.sha256((adapter.root / old).read_bytes()).hexdigest()
+                drift.append({"changeId": snapshot["changeId"], "path": old, "currentSha256": digest})
             continue
         target = adapter.root / path
         exists = target.exists() and target.is_file()
@@ -37,16 +41,37 @@ def refresh_report(report_root: str | Path) -> dict:
     }
 
 
-def latest_texts(report_root: str | Path, change_id: str) -> tuple[str, str, str]:
-    root = Path(report_root)
-    report, adapter = _adapter(root)
-    snapshot = next(item for item in report.get("snapshots", []) if item["changeId"] == change_id)
+def match_change(snapshot, statuses):
+    # A previous name may already belong to a different file.
     path = snapshot.get("afterPath") or snapshot.get("newPath")
-    old_path = snapshot.get("beforePath") or snapshot.get("oldPath")
-    match = next((item for item in adapter.changes() if path in (item.newPath, item.oldPath) or old_path in (item.oldPath, item.newPath)), None)
-    if not match:
-        return "", "", "当前工作区无此文件变化"
+    old = snapshot.get("beforePath") or snapshot.get("oldPath")
+    target = path or old
+    if not target:
+        raise VcsError("快照缺少文件路径")
+    candidates = [item for item in statuses if target in (item.newPath, item.oldPath)]
+    exact = [item for item in candidates if item.changeId == snapshot["changeId"]]
+    if len(exact) == 1:
+        return exact[0]
+    if len(candidates) > 1 or (not path and candidates):
+        raise VcsError(f"路径可能被复用，请在当前工作区核实：{target}")
+    if candidates and candidates[0].changeType == "added" and old:
+        raise VcsError(f"原路径现在是新增文件，请核实：{target}")
+    return candidates[0] if candidates else None
+
+
+def latest_texts(report_root: str | Path, change_id: str) -> tuple[str, str, str]:
     from .snapshot_store import decode_text, normalize_newlines
-    before = normalize_newlines(decode_text(adapter.base_bytes(match), match.binary)[0])
-    after = normalize_newlines(decode_text(adapter.current_bytes(match), match.binary)[0])
-    return before, after, adapter.current_diff(match).decode("utf-8", "replace")
+
+    report, adapter = _adapter(Path(report_root))
+    snapshot = next(item for item in report["snapshots"] if item["changeId"] == change_id)
+    match = match_change(snapshot, adapter.statuses())
+    if match is None:
+        return "", "", "当前工作区无此文件变化"
+    if match.newPath and not (adapter.root / match.newPath).is_file():
+        raise VcsError(f"当前文件已不可读，请刷新：{match.newPath}")
+    before = normalize_newlines(decode_text(adapter.base_bytes(match))[0])
+    after = normalize_newlines(decode_text(adapter.current_bytes(match))[0])
+    label = match.newPath or match.oldPath
+    if match.changeType == "renamed":
+        label = f"{match.oldPath} → {match.newPath}"
+    return before, after, label

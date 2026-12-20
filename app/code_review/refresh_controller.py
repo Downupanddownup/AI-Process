@@ -7,7 +7,8 @@ from .refresh_service import refresh_report
 
 
 class RefreshController:
-    def __init__(self, window, report_root, on_success, on_error):
+    def __init__(self, window, report_root, on_success, on_error, work=refresh_report):
+        self.work = work
         self.window = window
         self.report_root = report_root
         self.on_success = on_success
@@ -20,15 +21,16 @@ class RefreshController:
         if self.running or self.closed:
             return False
         self.running = True
-        threading.Thread(target=self._worker, daemon=True).start()
-        self.window.after(30, self._poll)
+        threading.Thread(target=self._worker, args=(self.results, self.work, self.report_root), daemon=True).start()
+        self.timer = self.window.after(15, self._poll)
         return True
 
-    def _worker(self):
+    @staticmethod
+    def _worker(results, work, request):
         try:
-            self.results.put((True, refresh_report(self.report_root)))
+            results.put((True, work(request)))
         except Exception as exc:
-            self.results.put((False, str(exc)))
+            results.put((False, str(exc)))
 
     def _poll(self):
         if self.closed:
@@ -36,7 +38,7 @@ class RefreshController:
         try:
             success, value = self.results.get_nowait()
         except queue.Empty:
-            self.window.after(30, self._poll)
+            self.timer = self.window.after(15, self._poll)
             return
         self.running = False
         if success:
@@ -46,3 +48,5 @@ class RefreshController:
 
     def close(self):
         self.closed = True
+        if self.running:
+            self.window.after_cancel(self.timer)

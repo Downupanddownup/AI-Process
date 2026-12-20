@@ -43,3 +43,22 @@ def intraline_changes(left: str, right: str) -> list[tuple[str, int, int, int, i
     if len(left) > MAX_INTRALINE_CHARS or len(right) > MAX_INTRALINE_CHARS:
         return []
     return [op for op in difflib.SequenceMatcher(None, left, right).get_opcodes() if op[0] != "equal"]
+
+def prepare_alignment(before, after):
+    alignment = build_alignment(before, after)
+    for row in alignment["rows"]:
+        if row["kind"] == "replace" and row["left"] is not None and row["right"] is not None:
+            row["highlights"] = intraline_changes(row["left"], row["right"])
+    return alignment
+
+
+def difference_blocks(rows):
+    blocks = []
+    for index, row in enumerate(rows):
+        if row["kind"] == "equal":
+            continue
+        if blocks and blocks[-1][1] == index:
+            blocks[-1] = (blocks[-1][0], index + 1)
+        else:
+            blocks.append((index, index + 1))
+    return blocks

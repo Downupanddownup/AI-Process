@@ -3,25 +3,24 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import xml.etree.ElementTree as ET
 
 from .vcs.git import GitWorkingCopy
 from .vcs.svn import SvnWorkingCopy
-from .vcs.working_copy import VcsError
+from .vcs.working_copy import VcsError, run_vcs
 
 
 def _git_root(project: Path) -> Path | None:
     if not shutil.which("git"):
         return None
-    process = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = run_vcs(["git", "-C", str(project), "rev-parse", "--show-toplevel"], check=False)
     return Path(process.stdout.decode("utf-8", "replace").strip()).resolve() if process.returncode == 0 else None
 
 
 def _svn_root(project: Path) -> Path | None:
     if not shutil.which("svn"):
         return None
-    process = subprocess.run(["svn", "info", "--xml", str(project)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = run_vcs(["svn", "info", "--xml", str(project)], check=False)
     if process.returncode:
         return None
     try:
@@ -34,7 +33,8 @@ def _svn_root(project: Path) -> Path | None:
 
 def open_working_copy(project: str | Path, selected: str | None = None):
     project_path = Path(project).resolve()
-    roots = {"git": _git_root(project_path), "svn": _svn_root(project_path)}
+    probes = {"git": _git_root, "svn": _svn_root}
+    roots = {name: probe(project_path) for name, probe in probes.items() if not selected or selected == name}
     available = [name for name, root in roots.items() if root]
     if selected:
         if selected not in roots or not roots[selected]:
@@ -50,7 +50,8 @@ def open_working_copy(project: str | Path, selected: str | None = None):
 
 def detection_result(project: str | Path) -> dict:
     project_path = Path(project).resolve()
-    roots = {"git": _git_root(project_path), "svn": _svn_root(project_path)}
+    probes = {"git": _git_root, "svn": _svn_root}
+    roots = {name: probe(project_path) for name, probe in probes.items()}
     available = [name for name, root in roots.items() if root]
     return {
         "project": str(project_path),

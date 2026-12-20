@@ -36,6 +36,9 @@ class ReportBuilderTests(unittest.TestCase):
         snapshot = report["snapshots"][0]
         self.assertIn("audit", snapshot_text(root, snapshot, "after"))
         self.assertTrue((root / "viewer" / "vcs" / "svn.py").exists())
+        launcher = (root / "启动报告.bat").read_text(encoding="utf-8")
+        self.assertIn("pythonw -m viewer.viewer_main", launcher)
+        self.assertIn('start "Code Review"', launcher)
         store = ReviewStateStore(root, report["reportId"])
         store.set_reviewed(snapshot["changeId"], True)
         self.assertTrue(store.load()["files"][snapshot["changeId"]]["reviewed"])
