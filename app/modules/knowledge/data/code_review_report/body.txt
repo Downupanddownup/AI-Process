@@ -1,0 +1,27 @@
+这是一种在代码实施后帮助人完成 Code Review 的能力。AI Process 仍由人主导；报告用于降低理解大批改动的成本，不替代人工批准，也不把质量建议当成修改授权。
+
+一、目的与标准
+
+只审本次 AI 实际改动。任务前改动排除，同文件混合修改标为 mixed，无法确认标为 unknown。报告至少提供业务与工程目录两种视图、文件和函数摘要、可引用质量建议、跨视图共享且去重的审阅状态、当轮完整快照、与 IDE 当前变化一致的实时差异，以及快照漂移检测。未改文件不进入清单；报告不承诺发现应做而未做的需求。减少执行拆分不是成功指标。
+
+二、完整操作流程
+
+1. 读取本次需求、实施方案、执行记录和项目结构；实施前收到本条目时改完后执行，实施后收到时直接补做。
+2. 按 app/cli/CodeReviewDetectVcs/CodeReviewDetectVcs.md 检测工作副本。Git 与 SVN 同时存在时把选择交给用户，不默认挑选。
+3. 按 app/cli/CodeReviewExportFacts/CodeReviewExportFacts.md 导出 facts.json。版本事实只能由工具产生。
+4. 对照执行记录和 facts 编写 analysis.json，契约见 {{ref:report_contract}}。
+5. 读取 app/modules/knowledge/data/maintainable_code_quality/body.txt，对实际改动自查；建议给编号、位置、依据、后果和验证状态，放在对应业务组，不自动修改。
+6. 按 app/cli/CodeReviewBuildReport/CodeReviewBuildReport.md 构建到当前 AI Process 主题目录。事实指纹变化时重新核对，不套用旧分析。
+7. 按 app/cli/CodeReviewValidateReport/CodeReviewValidateReport.md 校验，再按 app/cli/CodeReviewOpenReport/CodeReviewOpenReport.md 打开。
+8. 实际检查总览、双视图、快照、最新差异、刷新、状态切换和反馈保存，交付检查见 {{ref:delivery_checklist}}。
+9. 交付报告入口，说明纳入、排除、混合、未知项和质量建议。后续修改后再次执行，生成全新目录，不继承旧审阅状态。
+
+三、元能力清单
+
+- DetectVcs：识别仓库和双 VCS 歧义。
+- ExportFacts：提供稳定 changeId、当前变化与事实指纹。
+- BuildReport：实例化固定模板，保存完整快照并原子生成报告。
+- ValidateReport：检查结构、引用、快照、状态和启动文件。
+- OpenReport：启动独立报告。
+
+具体参数只看各 CLI 目录的 MD。AI 不重新设计或修改查看器通用代码，只制备本次数据、调用元能力并检验成品。

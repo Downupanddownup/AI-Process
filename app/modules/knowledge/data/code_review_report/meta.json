@@ -1,0 +1,1 @@
+{ "name": "Code Review 代码变更审查报告", "purpose": "让执行改动的 AI 调用固定元能力，生成只围绕本次实际改动、可按业务与工程视图人工审查并核实真实差异的独立报告", "domain": "AI Process", "kind": "技能", "status": "enabled" }

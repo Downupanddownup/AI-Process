@@ -1,0 +1,19 @@
+{
+  "files": [
+    "__init__.py",
+    "models.py",
+    "detect_vcs.py",
+    "diff_engine.py",
+    "snapshot_store.py",
+    "review_state.py",
+    "refresh_service.py",
+    "viewer_main.py",
+    "report_view.py",
+    "diff_view.py",
+    "refresh_controller.py",
+    "vcs/__init__.py",
+    "vcs/working_copy.py",
+    "vcs/git.py",
+    "vcs/svn.py"
+  ]
+}

@@ -1,0 +1,1 @@
+{ "name": "Code Review AI 分析契约", "purpose": "约束 AI 编写的 analysis.json 及其与 VCS 事实的边界" }
