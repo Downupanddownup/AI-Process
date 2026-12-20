@@ -103,8 +103,7 @@ class ReportViewer(tk.Tk):
         self.report_root = Path(report_root)
         self.report = read_json(self.report_root / "data" / "report.json")
         self.title(f"Code Review · {self.report['reportId']}")
-        self.geometry("1500x900")
-        self.minsize(1050, 650)
+        self.look.size_window(self, 1500, 900, minimum=(1050, 650))
         self.state_store = ReviewStateStore(self.report_root, self.report["reportId"])
         self.state = self.state_store.load()
         self.explanations = {item["changeId"]: item for item in self.report["analysis"].get("fileExplanations", [])}
@@ -191,7 +190,7 @@ class ReportViewer(tk.Tk):
         columns = ("summary", "change", "content", "findings", "reviewed")
         tree = ttk.Treeview(frame, columns=columns, show="tree headings", selectmode="browse")
         tree.heading("#0", text="文件／目录")
-        tree.column("#0", width=360, minwidth=180, stretch=False)
+        tree.column("#0", width=self.look.px(360), minwidth=self.look.px(180), stretch=False)
         for column, text, width in [
             ("summary", "修改说明", 180),
             ("change", "变化", 70),
@@ -201,7 +200,7 @@ class ReportViewer(tk.Tk):
         ]:
             tree.heading(column, text=text)
             minimum = self.look.ui.measure("快照后已修改" if column == "content" else text) + self.look.px(14)
-            tree.column(column, width=max(minimum, width), minwidth=minimum, stretch=column == "summary",
+            tree.column(column, width=max(minimum, self.look.px(width)), minwidth=minimum, stretch=column == "summary",
                         anchor="w" if column == "summary" else "center")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
@@ -225,7 +224,7 @@ class ReportViewer(tk.Tk):
         columns = ("file", "group", "status", "basis", "consequence")
         tree = ttk.Treeview(frame, columns=columns, show="tree headings", selectmode="browse")
         tree.heading("#0", text="编号")
-        tree.column("#0", width=90, stretch=False)
+        tree.column("#0", width=self.look.px(90), stretch=False)
         for column, text, width in [
             ("file", "关联文件", 160),
             ("group", "业务组", 120),
@@ -234,7 +233,7 @@ class ReportViewer(tk.Tk):
             ("consequence", "可能后果", 190),
         ]:
             tree.heading(column, text=text)
-            tree.column(column, width=width)
+            tree.column(column, width=self.look.px(width))
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
@@ -249,11 +248,11 @@ class ReportViewer(tk.Tk):
         parent.add(frame, text="当前工作区变化")
         tree = ttk.Treeview(frame, columns=("change", "relation"), show="tree headings")
         tree.heading("#0", text="完整路径")
-        tree.column("#0", width=450)
+        tree.column("#0", width=self.look.px(450))
         tree.heading("change", text="变化")
-        tree.column("change", width=100, stretch=False, anchor="center")
+        tree.column("change", width=self.look.px(100), stretch=False, anchor="center")
         tree.heading("relation", text="与本次报告的关系")
-        tree.column("relation", width=260, stretch=False, anchor="center")
+        tree.column("relation", width=self.look.px(260), stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")

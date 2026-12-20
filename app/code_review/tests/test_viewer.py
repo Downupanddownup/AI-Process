@@ -1,19 +1,49 @@
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
+import sys
 import time
 import tkinter as tk
 from tkinter import font as tkfont
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.code_review.diff_view import DiffWindow
-from app.code_review.viewer_theme import COLORS, Toolbar
+from app.code_review.viewer_theme import COLORS, Toolbar, ViewerTheme
+from app.code_review.viewer_main import enable_system_dpi
 from app.code_review.review_navigation import file_neighbors, scope_text
 from app.code_review.models import read_json, write_json_atomic
 from app.code_review.report_builder import build_report, export_facts
 from app.code_review.report_view import ReportViewer, ellipsize
 from app.code_review.tests.helpers import analysis_for, git_repo
+
+
+class WindowSizingTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows DPI")
+    def test_existing_dpi_mode_is_preserved(self):
+        with patch("ctypes.windll.user32") as api:
+            api.IsProcessDPIAware.return_value = True
+            enable_system_dpi()
+            api.SetProcessDPIAware.assert_not_called()
+            api.IsProcessDPIAware.return_value = False
+            enable_system_dpi()
+            api.SetProcessDPIAware.assert_called_once_with()
+
+    def test_work_area_caps_scaled_client_and_minimum(self):
+        look = ViewerTheme.__new__(ViewerTheme)
+        look.scale = 1.5
+        window = Mock()
+        with patch("app.code_review.viewer_theme._work_area") as area:
+            area.return_value = (0, 0, 2560, 1500, 20, 60)
+            look.size_window(window, 1500, 900, (1050, 650))
+            window.geometry.assert_called_with("2250x1350+145+45")
+            window.minsize.assert_called_with(1575, 975)
+            look.size_window(window, 1400, 800)
+            window.geometry.assert_called_with("2100x1200+220+120")
+            area.return_value = (10, 40, 1440, 900, 20, 60)
+            look.size_window(window, 1500, 900, (1050, 650))
+            window.geometry.assert_called_with("1420x840+10+40")
+            window.minsize.assert_called_with(1420, 840)
 
 
 class ViewerTests(unittest.TestCase):

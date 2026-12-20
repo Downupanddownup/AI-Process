@@ -17,8 +17,8 @@ class DiffWindow(tk.Toplevel):
         self.context = context
         self.current_mode = current_mode
         self.loading = False
-        self.geometry("1400x800")
         self.look = theme(self)
+        self.look.size_window(self, 1400, 800)
         m = self.look.metrics
         pad, gap = m["page_x"], m["section_gap"]
         self.configure(bg=C["window"])

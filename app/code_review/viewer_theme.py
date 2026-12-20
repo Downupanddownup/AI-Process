@@ -1,4 +1,5 @@
 """Dark 1.0: one palette per independent viewer, sizes in 96-DPI pixels."""
+import sys
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -77,9 +78,25 @@ def theme(widget):
     return root.viewer_theme
 
 
+def _work_area(window):
+    """Primary work area and outer frame overhead for a resizable Tk window."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes.wintypes import RECT
+        user32 = ctypes.windll.user32
+        work, frame = RECT(), RECT()
+        # SPI_GETWORKAREA excludes the taskbar. WS_OVERLAPPEDWINDOW includes the caption.
+        if (user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)
+                and user32.AdjustWindowRect(ctypes.byref(frame), 0x00CF0000, False)):
+            return (work.left, work.top, work.right - work.left, work.bottom - work.top,
+                    frame.right - frame.left, frame.bottom - frame.top)
+    return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight(), 0, 0
+
+
 class ViewerTheme:
     def __init__(self, root):
-        self.scale = root.winfo_fpixels("1i") / 96
+        # Tk derives pixels/inch from rounded millimetres (e.g. 143.86 for 144).
+        self.scale = round(root.winfo_fpixels("1i")) / 96
         self.metrics = {key: tuple(self.px(n) for n in value) if isinstance(value, list) else self.px(value)
                         for key, value in METRICS_96DPI.items()}
         families = set(font.families(root))
@@ -106,6 +123,14 @@ class ViewerTheme:
 
     def px(self, n):
         return max(1, round(n * self.scale))
+
+    def size_window(self, window, width, height, minimum=None):
+        x, y, work_w, work_h, frame_w, frame_h = _work_area(window)
+        room_w, room_h = max(1, work_w - frame_w), max(1, work_h - frame_h)
+        w, h = min(self.px(width), room_w), min(self.px(height), room_h)
+        if minimum:
+            window.minsize(min(self.px(minimum[0]), w), min(self.px(minimum[1]), h))
+        window.geometry(f"{w}x{h}+{x + (room_w - w) // 2}+{y + (room_h - h) // 2}")
 
     def _buttons(self):
         c, m, style = COLORS, self.metrics, self.style

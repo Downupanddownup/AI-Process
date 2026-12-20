@@ -3,9 +3,19 @@ import sys
 import traceback
 
 
+def enable_system_dpi():
+    """Opt in before Tk creates any HWND. Leave DPI-aware hosts alone."""
+    if sys.platform == "win32":
+        import ctypes
+        user32 = ctypes.windll.user32
+        if not user32.IsProcessDPIAware():
+            user32.SetProcessDPIAware()
+
+
 def main():
     report_root = Path(__file__).resolve().parent.parent
     try:
+        enable_system_dpi()
         from .report_view import ReportViewer
         window = ReportViewer(report_root)
         if "--smoke" in sys.argv:
