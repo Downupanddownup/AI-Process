@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
 from .review_page import ReviewPage
-from .review_navigation import next_unread, scope_text
+from .review_navigation import file_neighbors, scope_text
 
 from .diff_engine import prepare_alignment
 from .diff_view import DiffWindow
@@ -299,6 +299,7 @@ class ReportViewer(tk.Tk):
         self._insert_path_hierarchy(self.directory, "", sorted(file_ids, key=self._path))
         self._select_file_in_views(selected, group)
         self._update_overview()
+        self._sync_windows()
 
     def _insert_path_hierarchy(self, tree, parent, file_ids):
         if not file_ids:
@@ -579,29 +580,56 @@ class ReportViewer(tk.Tk):
             self._populate_files()
         else:
             self._refresh_file_views()
+            self._sync_windows()
         return True
 
     def toggle_reviewed(self):
-        key = self.selected_file
-        if key:
-            self._save_review(key, not self.state["files"][key]["reviewed"])
+        if self.selected_file:
+            self._toggle_file(self.selected_file)
 
-    def _advance(self, window, key, context):
-        group, order = context
-        if not self._save_review(key, True):
+    def _toggle_file(self, key):
+        self._save_review(key, not self.state["files"][key]["reviewed"])
+
+    def _sync_windows(self):
+        for window in self.winfo_children():
+            if isinstance(window, DiffWindow) and window.context:
+                self._sync_navigation(window)
+
+    def _sync_navigation(self, window):
+        _, order = window.context
+        previous, following, position = file_neighbors(order, window.file_id, self._eligible())
+        window.set_navigation(previous, following, position, self.state["files"][window.file_id]["reviewed"])
+        return previous, following
+
+    def _navigate(self, window, direction):
+        if window.loading:
             return
-        window.advance_button.configure(state="disabled")
-        reviewed = {k for k, item in self.state["files"].items() if item["reviewed"]}
-        following = next_unread(order, key, self._eligible(), reviewed)
-        if following is None:
-            window.advance_button.configure(text="可见范围已审完" if group is None else "本组可见文件已审完")
+        previous, following = self._sync_navigation(window)
+        target = previous if direction < 0 else following
+        if not target:
             return
-        self.notebook.select(self.directory.tab if group is None else self.business.tab)
-        self._select_file_in_views(following, group)
-        if self._open_snapshot(following, context):
-            window.destroy()
+        if window.current_mode:
+            self._request_latest(target, window.context, window)
         else:
-            window.advance_button.configure(text="已保存 · 下一文件无法打开")
+            self._open_snapshot(target, window.context, window)
+
+    def _display(self, key, context, current, result, window=None):
+        before, after, path, alignment = result
+        if current and not before and not after:
+            path = self._path(key) + " · " + path
+        fields = dict(file_path=path, comparison=self._comparison(key, current),
+                      stale=not current and key in self.drift, details=self._details(key),
+                      alignment=alignment, file_id=key)
+        if window is None:
+            title = "当前最新差异" if current else "当轮快照差异"
+            window = DiffWindow(self, title, before, after, context=context, current_mode=current,
+                                navigate=self._navigate, review=self._toggle_file, **fields)
+        else:
+            window.display_file(before, after, **fields)
+            group, _ = context
+            self.notebook.select(self.directory.tab if group is None else self.business.tab)
+            self._select_file_in_views(key, group)
+        self._sync_navigation(window)
 
     def _comparison(self, file_id, current=False):
         base = "Git HEAD" if self.report["repository"]["vcs"] == "git" else "SVN BASE"
@@ -615,24 +643,18 @@ class ReportViewer(tk.Tk):
         if key:
             return self._open_snapshot(key, self._review_order(key))
 
-    def _open_snapshot(self, file_id, context):
+    def _open_snapshot(self, file_id, context, window=None):
         try:
             record = self.snapshots[file_id]
             before = snapshot_text(self.report_root, record, "before")
             after = snapshot_text(self.report_root, record, "after")
-            DiffWindow(
-                self,
-                "当轮快照差异",
-                before,
-                after,
-                file_path=self._path(file_id),
-                comparison=self._comparison(file_id),
-                stale=file_id in self.drift,
-                details=self._details(file_id),
-                advance=lambda window: self._advance(window, file_id, context),
-            )
+            result = before, after, self._path(file_id), prepare_alignment(before, after)
+            self._display(file_id, context, False, result, window)
             return True
         except Exception as exc:
+            if window is not None:
+                messagebox.showerror("快照不可用", f"{self._path(file_id)}\n{exc}", parent=window)
+                return False
             self._fill_scope()
             self.page.set_text(f"快照不可用 · {exc}\n{self._details(file_id)}\n\n" +
                                self.page.notes.get("1.0", "end-1c"))
@@ -645,33 +667,36 @@ class ReportViewer(tk.Tk):
         file_id = self.selected_file
         if not file_id or file_id in self.pending:
             return
-        context = self._review_order(file_id)
-        job = RefreshController(self, (self.report_root, file_id),
-                                lambda result: self._latest_ready(file_id, result, context),
-                                lambda error: self._latest_error(file_id, error), work=load_latest)
-        self.pending[file_id] = job
+        self._request_latest(file_id, self._review_order(file_id))
+
+    def _request_latest(self, file_id, context, window=None):
+        # 首次打开按文件去重，翻页任务属于各自的窗口。
+        token = window if window is not None else file_id
+        if window is not None:
+            window.loading = True
+            self._sync_navigation(window)
+
+        def finish(result=None, error=None):
+            self.pending.pop(token, None)
+            self._loading_status()
+            if window is not None:
+                if not window.winfo_exists():
+                    return
+                window.loading = False
+                self._sync_navigation(window)
+            if error is not None:
+                messagebox.showerror("当前差异不可用", f"{self._path(file_id)}\n{error}", parent=window or self)
+                return
+            self._display(file_id, context, True, result, window)
+
+        job = RefreshController(self, (self.report_root, file_id), finish,
+                                lambda error: finish(error=error), work=load_latest)
+        self.pending[token] = job
         self._loading_status()
         job.start()
 
     def _loading_status(self):
         self.loading.set(f"正在读取最新差异（{len(self.pending)}）…" if self.pending else "")
-
-    def _latest_error(self, file_id, error):
-        self.pending.pop(file_id, None)
-        self._loading_status()
-        messagebox.showerror("当前差异不可用", f"{self._path(file_id)}\n{error}")
-
-    def _latest_ready(self, file_id, result, context):
-        self.pending.pop(file_id)
-        self._loading_status()
-        before, after, label, alignment = result
-        if not before and not after:
-            messagebox.showinfo("当前最新差异", f"{self._path(file_id)}\n{label} · 无文本差异")
-            return
-        DiffWindow(self, "当前最新差异", before, after, file_path=label,
-                   comparison=self._comparison(file_id, current=True), alignment=alignment,
-                   advance=lambda window: self._advance(window, file_id, context),
-                   details=self._details(file_id))
 
     def _details(self, file_id):
         explanation = self.explanations[file_id]

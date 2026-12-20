@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from app.code_review.diff_view import DiffWindow
-from app.code_review.review_navigation import next_unread, scope_text
+from app.code_review.review_navigation import file_neighbors, scope_text
 from app.code_review.models import read_json, write_json_atomic
 from app.code_review.report_builder import build_report, export_facts
 from app.code_review.report_view import ReportViewer, ellipsize
@@ -94,14 +94,81 @@ class ViewerTests(unittest.TestCase):
         finally:
             d.destroy()
 
-    def test_scope_dedup_and_next_unread(self):
+    def test_scope_dedup_and_file_neighbors(self):
         analysis = {"fileExplanations": [{"changeId": "x", "origin": "preexisting"}],
                     "exclusions": [{"path": "config.ini", "reason": "原有"}]}
         result = scope_text(analysis, {"x": "config.ini"}, ["new.py", "new.py"])
         self.assertEqual(1, result.count("config.ini"))
         self.assertEqual(1, result.count("new.py"))
-        self.assertEqual("a", next_unread(("a", "b", "c"), "b", {"a", "b", "c"}, {"b", "c"}))
-        self.assertIsNone(next_unread(("a", "b"), "a", {"a"}, set()))
+        order = ("a", "b", "c")
+        self.assertEqual(("a", "c", "2 / 3"), file_neighbors(order, "b", {"a", "c"}))
+        self.assertEqual((None, "c", "1 / 2"), file_neighbors(order, "a", {"a", "c"}))
+        self.assertEqual(("a", None, "2 / 2"), file_neighbors(order, "c", {"a", "c"}))
+
+    def _wait_for_reads(self, window):
+        deadline = time.monotonic() + 5
+        while window.pending and time.monotonic() < deadline:
+            window.update()
+            time.sleep(.005)
+        self.assertFalse(window.pending)
+
+    def test_reuse_snapshot_and_unread_anchor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = git_repo(root / "repo")
+            for name in ("b", "c"):
+                (repo / "src" / f"{name}.py").write_text(name, encoding="utf-8")
+            facts = export_facts(repo, "git")
+            analysis = root / "analysis.json"
+            write_json_atomic(analysis, analysis_for(facts))
+            report = build_report(repo, root / "theme", "git", analysis, facts["factsFingerprint"])
+            w = ReportViewer(report["reportRoot"])
+            try:
+                w.update()
+                w.toggle_unread_filter()
+                ids = sorted(w.included_ids, key=w._path)
+                w._select_file_in_views(ids[0])
+                w.open_snapshot()
+                d = next(child for child in w.winfo_children() if isinstance(child, DiffWindow))
+                d.geometry("950x580+50+55")
+                d.page.toggle()
+                d.update()
+                original = w.state_store.path.read_bytes()
+                for mode in ("normal", "zoomed"):
+                    d.state(mode)
+                    d.update()
+                    identity = d.winfo_id(), d.winfo_geometry(), d.state()
+                    for step in (1, 2, 1, 0, 1, 2, 1, 0, 1, 0):
+                        (d.next_button if step > ids.index(d.file_id) else d.previous_button).invoke()
+                        d.update()
+                        self.assertEqual(ids[step], d.file_id)
+                        self.assertIn(w._path(ids[step]), d.title())
+                        self.assertIn(w._path(ids[step]), d.page.notes.get("1.0", "end"))
+                        self.assertEqual(identity, (d.winfo_id(), d.winfo_geometry(), d.state()))
+                        self.assertFalse(d.page.expanded)
+                self.assertEqual(original, w.state_store.path.read_bytes())
+                with patch("app.code_review.report_view.snapshot_text", side_effect=OSError("读失败")), \
+                        patch("app.code_review.report_view.messagebox.showerror") as error:
+                    d.next_button.invoke()
+                    error.assert_called_once()
+                    self.assertEqual(ids[0], d.file_id)
+                    self.assertIn("audit", d.right.text.get("1.0", "end"))
+                d.next_button.invoke()
+                w._select_file_in_views(ids[2])
+                d.review_button.invoke()
+                self.assertEqual(ids[1], d.file_id)
+                self.assertNotIn(ids[1], w.item_files.values())
+                self.assertTrue(w.state_store.load()["files"][ids[1]]["reviewed"])
+                d.review_button.invoke()
+                self.assertIn(ids[1], w.item_files.values())
+                d.review_button.invoke()
+                d.next_button.invoke()
+                self.assertEqual(ids[2], d.file_id)
+                self.assertEqual("disabled", d.next_button.cget("state"))
+                d.previous_button.invoke()
+                self.assertEqual(ids[0], d.file_id)
+            finally:
+                w._close()
 
     def test_ellipsize_preserves_short_text_and_limits_long_text(self):
         font = tkfont.nametofont("TkDefaultFont")
@@ -182,16 +249,39 @@ class ViewerTests(unittest.TestCase):
                 window._select_file_in_views(second_id)
                 with patch.object(window.state_store, "set_reviewed", side_effect=OSError("拒绝写入")), \
                         patch("app.code_review.report_view.messagebox.showerror") as error:
-                    latest.advance_button.invoke()
+                    latest.review_button.invoke()
                     error.assert_called_once()
                     self.assertTrue(latest.winfo_exists())
                     self.assertFalse(window.state["files"][first_id]["reviewed"])
-                latest.advance_button.invoke()
+                latest.review_button.invoke()
                 window.update()
                 self.assertTrue(window.state["files"][first_id]["reviewed"])
                 self.assertFalse(window.state["files"][second_id]["reviewed"])
-                self.assertTrue(any(isinstance(c, DiffWindow) and "staged.py" in c.title()
-                                    for c in window.winfo_children()))
+                self.assertEqual(first_id, latest.file_id)
+                self.assertIn("撤销", latest.review_button.cget("text"))
+                latest.next_button.invoke()
+                latest.next_button.invoke()
+                self.assertEqual(1, len(window.pending))
+                self._wait_for_reads(window)
+                self.assertEqual(second_id, latest.file_id)
+                self.assertIn("当前最新差异", latest.title())
+                self.assertIn("value = 2", latest.right.text.get("1.0", "end"))
+                with patch("app.code_review.report_view.latest_texts", side_effect=OSError("读取失败")), \
+                        patch("app.code_review.report_view.messagebox.showerror") as error:
+                    latest.previous_button.invoke()
+                    self._wait_for_reads(window)
+                    error.assert_called_once()
+                    self.assertEqual(second_id, latest.file_id)
+                with patch("app.code_review.report_view.latest_texts", return_value=("", "", "当前工作区无此文件变化")):
+                    latest.previous_button.invoke()
+                    self._wait_for_reads(window)
+                    self.assertEqual(first_id, latest.file_id)
+                    self.assertIn("无文本差异", latest.position.cget("text"))
+                    self.assertEqual("", latest.right.text.get("1.0", "end-1c"))
+                    self.assertFalse(latest.right.text.tag_ranges("active_block"))
+                latest.next_button.invoke()
+                latest.destroy()
+                self._wait_for_reads(window)
                 window.toggle_unread_filter()
                 self.assertEqual({second_id}, set(window.item_files.values()))
                 window.toggle_drift_filter()

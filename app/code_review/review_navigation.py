@@ -1,14 +1,13 @@
 """审阅顺序和范围说明只依赖报告数据。"""
 
 
-def next_unread(order, current, eligible, reviewed):
-    if current not in order:
-        return None
-    index = order.index(current)
-    for candidate in order[index + 1:] + order[:index]:
-        if candidate in eligible and candidate not in reviewed and candidate != current:
-            return candidate
-    return None
+def file_neighbors(order, current, eligible):
+    # Keep the displayed file as anchor even if marking it hides its list row.
+    visible = [key for key in order if key == current or key in eligible]
+    index = visible.index(current)
+    previous = visible[index - 1] if index else None
+    following = visible[index + 1] if index + 1 < len(visible) else None
+    return previous, following, f"{index + 1} / {len(visible)}"
 
 
 def scope_text(analysis, paths, outside):
