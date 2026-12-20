@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from app.code_review.diff_view import DiffWindow
+from app.code_review.viewer_theme import COLORS, Toolbar
 from app.code_review.review_navigation import file_neighbors, scope_text
 from app.code_review.models import read_json, write_json_atomic
 from app.code_review.report_builder import build_report, export_facts
@@ -24,6 +25,18 @@ class ViewerTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.root.destroy()
+
+    def test_dark_state_priority(self):
+        viewer = SimpleNamespace(drift={"a": True}, content_status={}, findings_by_file={"a": ["risk"]},
+                                 state={"files": {"a": {"reviewed": True}}})
+        self.assertEqual(("drift",), ReportViewer._file_tags(viewer, "a"))
+        viewer.drift.clear()
+        viewer.content_status["a"] = "检测失败"
+        self.assertEqual(("drift",), ReportViewer._file_tags(viewer, "a"))
+        viewer.content_status.clear()
+        self.assertEqual(("finding",), ReportViewer._file_tags(viewer, "a"))
+        viewer.findings_by_file.clear()
+        self.assertEqual(("reviewed",), ReportViewer._file_tags(viewer, "a"))
 
     def test_block_navigation_highlights_both_sides(self):
         window = DiffWindow(self.root, "test", "a\nb\nkeep\nc", "x\ny\nkeep\nz", details="说明")
@@ -42,6 +55,11 @@ class ViewerTests(unittest.TestCase):
         window = DiffWindow(self.root, "test", "你好\nold\n", "你好，审查\nnew\n")
         window.update()
         self.assertTrue(window.left.text.tag_ranges("intraline"))
+        for pane, color in ((window.left, "inline_old"), (window.right, "inline_new")):
+            self.assertEqual(COLORS[color], pane.text.tag_cget("intraline", "background"))
+            self.assertEqual(COLORS["code"], pane.text.cget("background"))
+            self.assertEqual("sel", pane.text.tag_names()[-1])
+            self.assertTrue(pane.text.tag_ranges("number"))
         self.assertEqual(window.left.text.yview(), window.right.text.yview())
         window.destroy()
 
@@ -164,7 +182,7 @@ class ViewerTests(unittest.TestCase):
                 d.review_button.invoke()
                 d.next_button.invoke()
                 self.assertEqual(ids[2], d.file_id)
-                self.assertEqual("disabled", d.next_button.cget("state"))
+                self.assertTrue(d.next_button.instate(["disabled"]))
                 d.previous_button.invoke()
                 self.assertEqual(ids[0], d.file_id)
             finally:
@@ -197,6 +215,22 @@ class ViewerTests(unittest.TestCase):
                     window.business["columns"],
                 )
                 self.assertFalse(hasattr(window, "feedback"))
+                self.assertEqual(COLORS["panel"], window.page.notes.cget("background"))
+                self.assertEqual(COLORS["accent"], window.look.style.lookup("TButton", "bordercolor", ["focus"]))
+                self.assertEqual(COLORS["window"], window.look.style.lookup("Action.TButton", "background", ["disabled", "active"]))
+                self.assertEqual(COLORS["hover"], window.look.style.lookup("TNotebook.Tab", "background", ["active"]))
+                self.assertEqual(COLORS["selected"], window.look.style.lookup("Treeview", "background", ["selected"]))
+                self.assertEqual(COLORS["selected"], window.look.style.lookup("TNotebook.Tab", "background", ["selected", "active"]))
+                window.geometry("1050x650")
+                for tree in (window.directory, window.quality, window.current, window.business):
+                    window.notebook.select(tree.master)
+                    window.update()
+                    self.assertEqual((0.0, 1.0), tree.xview())
+                    self.assertGreaterEqual(tree.master.winfo_y(), window.look.metrics["tab_min_height"])
+                for bar in window.winfo_children():
+                    if isinstance(bar, Toolbar):
+                        for control, _ in bar.controls:
+                            self.assertLessEqual(control.winfo_x() + control.winfo_reqwidth(), bar.winfo_width())
                 self.assertEqual(2, len(window.included_ids))
                 self.assertEqual(1, len(window.quality.get_children()))
                 business_group = window.business.get_children()[0]
@@ -284,6 +318,7 @@ class ViewerTests(unittest.TestCase):
                 self._wait_for_reads(window)
                 window.toggle_unread_filter()
                 self.assertEqual({second_id}, set(window.item_files.values()))
+                self.assertEqual("Filter.TButton", window.unread_button.cget("style"))
                 window.toggle_drift_filter()
                 self.assertFalse(window.item_files)
                 self.assertIsNone(window.selected_file)

@@ -5,8 +5,9 @@ from datetime import datetime
 import os
 from pathlib import Path, PurePosixPath
 import tkinter as tk
-from tkinter import font as tkfont, messagebox, ttk
+from tkinter import messagebox, ttk
 
+from .viewer_theme import COLORS as C, Toolbar, theme
 from .review_page import ReviewPage
 from .review_navigation import file_neighbors, scope_text
 
@@ -80,9 +81,7 @@ class HoverTooltip:
             text=text,
             justify="left",
             wraplength=900,
-            bg="#fff8dc",
-            relief="solid",
-            borderwidth=1,
+            bg=C["window"], fg=C["text"], highlightbackground=C["line"], highlightthickness=1,
             padx=7,
             pady=5,
         ).pack()
@@ -100,6 +99,7 @@ class HoverTooltip:
 class ReportViewer(tk.Tk):
     def __init__(self, report_root):
         super().__init__()
+        self.look = theme(self)
         self.report_root = Path(report_root)
         self.report = read_json(self.report_root / "data" / "report.json")
         self.title(f"Code Review · {self.report['reportId']}")
@@ -140,42 +140,44 @@ class ReportViewer(tk.Tk):
         self.auto_refresh = self.after(100, self.refresh)
 
     def _build(self):
+        m = self.look.metrics
+        pad = m["page_x"]
+        gap = m["section_gap"]
         self.workspace = tk.StringVar(value="当前工作区 · 等待刷新")
-        tk.Label(self, textvariable=self.workspace, anchor="w", padx=8, pady=5,
-                 background="#203949", foreground="white").pack(fill="x")
+        tk.Label(self, textvariable=self.workspace, anchor="w", padx=pad, pady=gap,
+                 font=self.look.bold, background=C["panel"]).pack(fill="x")
         self.overview = tk.StringVar()
         self.sync_status = tk.StringVar(value="等待自动刷新")
         self._update_overview()
-        tk.Label(self, textvariable=self.overview, anchor="w", justify="left", padx=8, pady=6).pack(fill="x")
-        tk.Label(self, textvariable=self.sync_status, anchor="w", padx=8, fg="#304ffe").pack(fill="x")
-        toolbar = tk.Frame(self)
-        toolbar.pack(fill="x", pady=4)
-        self.refresh_button = tk.Button(toolbar, text="刷新当前状态", command=self.refresh)
-        self.refresh_button.pack(side="left", padx=4)
+        tk.Label(self, textvariable=self.overview, anchor="w", padx=pad).pack(fill="x", pady=(gap, 0))
+        self.sync_label = tk.Label(self, textvariable=self.sync_status, anchor="w", padx=pad,
+                                   font=self.look.small, fg=C["muted"])
+        self.sync_label.pack(fill="x")
+        toolbar = Toolbar(self)
+        toolbar.pack(fill="x", padx=pad, pady=gap)
+        self.refresh_button = toolbar.add(ttk.Button(toolbar, text="刷新当前状态", command=self.refresh))
         self.page = ReviewPage(self, toolbar, "审阅范围")
-        self.unread_button = tk.Button(toolbar, text="只看未审", command=self.toggle_unread_filter)
-        self.unread_button.pack(side="left", padx=4)
-        self.drift_button = tk.Button(toolbar, text="只看快照后变化", command=self.toggle_drift_filter)
-        self.drift_button.pack(side="left", padx=4)
-        actions = tk.Frame(self)
-        actions.pack(fill="x", pady=2)
-        self.snapshot_button = ttk.Button(actions, text="查看当轮快照", command=self.open_snapshot)
-        self.latest_button = ttk.Button(actions, text="查看当前差异", command=self.open_latest)
-        for button in (self.snapshot_button, self.latest_button):
-            button.pack(side="left", padx=4)
-            button.configure(state="disabled")
-        self.visible_count = tk.StringVar()
-        tk.Label(actions, textvariable=self.visible_count).pack(side="left", padx=8)
-        tk.Label(actions, text="双击：当轮快照　右键：文件操作　空格：切换审阅", fg="#555555").pack(side="right", padx=8)
-
-        tk.Button(toolbar, text="查看全部变化", command=lambda: self.notebook.select(self.current.master)).pack(side="left")
+        self.unread_button = toolbar.add(ttk.Button(toolbar, text="只看未审", command=self.toggle_unread_filter), group=True)
+        self.drift_button = toolbar.add(ttk.Button(toolbar, text="只看快照后变化", command=self.toggle_drift_filter))
+        toolbar.add(ttk.Button(toolbar, text="查看全部变化", command=lambda: self.notebook.select(self.current.master)))
         self.loading = tk.StringVar()
-        tk.Label(toolbar, textvariable=self.loading, fg="#304ffe").pack(side="left", padx=6)
-        self.page.pack(fill="both", expand=True)
+        toolbar.add(tk.Label(toolbar, textvariable=self.loading, fg=C["accent"]))
+        actions = Toolbar(self)
+        actions.pack(fill="x", padx=pad, pady=(0, gap))
+        self.snapshot_button = actions.add(ttk.Button(actions, text="查看当轮快照", command=self.open_snapshot,
+                                                      style="Action.TButton", state="disabled"))
+        self.latest_button = actions.add(ttk.Button(actions, text="查看当前差异", command=self.open_latest, state="disabled"))
+        self.visible_count = tk.StringVar()
+        actions.add(tk.Label(actions, textvariable=self.visible_count), group=True)
+        hint = actions.add(tk.Label(actions, fg=C["muted"], font=self.look.small), group=True)
+        actions.bind("<Configure>", lambda e: hint.configure(
+            text="双击快照 · 右键操作 · 空格标记" if e.width < self.look.px(1000)
+            else "双击查看当轮快照    右键文件操作    空格切换审阅"), add="+")
+        self.page.pack(fill="both", expand=True, padx=pad, pady=(0, gap))
         self._fill_scope()
         self.notebook = ttk.Notebook(self.page.body)
         self.notebook.bind("<<NotebookTabChanged>>", self._tab_changed)
-        self.notebook.pack(fill="both", expand=True, padx=6, pady=4)
+        self.notebook.pack(fill="both", expand=True, pady=(gap, 0))
         self.business = self._tree(self.notebook, "业务审查")
         self.directory = self._tree(self.notebook, "工程目录")
         self.quality = self._quality_tree(self.notebook)
@@ -191,22 +193,22 @@ class ReportViewer(tk.Tk):
         tree.heading("#0", text="文件／目录")
         tree.column("#0", width=360, minwidth=180, stretch=False)
         for column, text, width in [
-            ("summary", "修改说明", 500),
+            ("summary", "修改说明", 180),
             ("change", "变化", 70),
             ("content", "内容状态", 130),
             ("findings", "建议", 60),
             ("reviewed", "审阅", 70),
         ]:
             tree.heading(column, text=text)
-            tree.column(column, width=width, minwidth=50, stretch=column == "summary")
+            minimum = self.look.ui.measure("快照后已修改" if column == "content" else text) + self.look.px(14)
+            tree.column(column, width=max(minimum, width), minwidth=minimum, stretch=column == "summary",
+                        anchor="w" if column == "summary" else "center")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         tree.pack(fill="both", expand=True)
         tree.tab = frame
-        tree.tag_configure("drift", background="#ffdddd", foreground="#9b0000")
-        tree.tag_configure("finding", foreground="#8a4b00")
-        tree.tag_configure("reviewed", foreground="#56735a")
+        self.look.tree_tags(tree)
         tree.bind("<<TreeviewSelect>>", self._select)
         tree.bind("<Double-1>", self._double_click)
         tree.bind("<Button-3>", lambda event, target=tree: self._popup(event, target))
@@ -225,11 +227,11 @@ class ReportViewer(tk.Tk):
         tree.heading("#0", text="编号")
         tree.column("#0", width=90, stretch=False)
         for column, text, width in [
-            ("file", "关联文件", 280),
-            ("group", "业务组", 170),
-            ("status", "验证状态", 110),
-            ("basis", "依据", 400),
-            ("consequence", "可能后果", 330),
+            ("file", "关联文件", 160),
+            ("group", "业务组", 120),
+            ("status", "验证状态", 145),
+            ("basis", "依据", 210),
+            ("consequence", "可能后果", 190),
         ]:
             tree.heading(column, text=text)
             tree.column(column, width=width)
@@ -247,11 +249,11 @@ class ReportViewer(tk.Tk):
         parent.add(frame, text="当前工作区变化")
         tree = ttk.Treeview(frame, columns=("change", "relation"), show="tree headings")
         tree.heading("#0", text="完整路径")
-        tree.column("#0", width=850)
+        tree.column("#0", width=450)
         tree.heading("change", text="变化")
-        tree.column("change", width=100)
+        tree.column("change", width=100, stretch=False, anchor="center")
         tree.heading("relation", text="与本次报告的关系")
-        tree.column("relation", width=260)
+        tree.column("relation", width=260, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
@@ -283,6 +285,8 @@ class ReportViewer(tk.Tk):
                 tree.delete(item)
         self.item_files.clear()
         self.display_names.clear()
+        self.unread_button.configure(style="Filter.TButton" if self.only_unread else "TButton")
+        self.drift_button.configure(style="Filter.TButton" if self.only_drift else "TButton")
         file_ids = self._eligible()
         self.visible_count.set(f"筛选后 {len(file_ids)} / {len(self.included_ids)} 个文件")
         for index, group_data in enumerate(self.report["analysis"].get("businessGroups", [])):
@@ -293,10 +297,12 @@ class ReportViewer(tk.Tk):
             title = group_data.get("title", group_data.get("id"))
             if finding_count:
                 title += f"　[建议 {finding_count}]"
-            parent = self.business.insert("", "end", text=title, open=True, values=("", "", "", "", ""))
+            parent = self.business.insert("", "end", text=title, open=True, tags=("group",), values=("", "", "", "", ""))
             self.row_groups[parent] = index
             self._insert_path_hierarchy(self.business, parent, ids)
         self._insert_path_hierarchy(self.directory, "", sorted(file_ids, key=self._path))
+        for tree in (self.business, self.directory):
+            self._resize_tree(tree)
         self._select_file_in_views(selected, group)
         self._update_overview()
         self._sync_windows()
@@ -323,7 +329,7 @@ class ReportViewer(tk.Tk):
             hierarchy_parent = tree.insert(
                 parent,
                 "end",
-                text="/".join(common) + "/",
+                text="/".join(common) + "/", tags=("directory",),
                 open=True,
                 values=("", "", "", "", ""),
             )
@@ -338,7 +344,7 @@ class ReportViewer(tk.Tk):
 
     def _insert_hierarchy_nodes(self, tree, parent, node):
         for name, child in sorted(node["directories"].items()):
-            directory = tree.insert(parent, "end", text=name + "/", open=True, values=("", "", "", "", ""))
+            directory = tree.insert(parent, "end", text=name + "/", open=True, tags=("directory",), values=("", "", "", "", ""))
             self._insert_hierarchy_nodes(tree, directory, child)
         for name, file_id in sorted(node["files"], key=lambda value: value[0]):
             self._insert_file(tree, parent, file_id, name)
@@ -353,13 +359,6 @@ class ReportViewer(tk.Tk):
             badges.append(f"跨业务 × {len(self.file_groups[file_id])}")
         display = f"[{'／'.join(badges)}] {display_name}" if badges else display_name
         finding_count = len(self.findings_by_file.get(file_id, []))
-        tags = []
-        if file_id in self.drift:
-            tags.append("drift")
-        if finding_count:
-            tags.append("finding")
-        if self.state["files"].get(file_id, {}).get("reviewed"):
-            tags.append("reviewed")
         item = tree.insert(
             parent,
             "end",
@@ -371,7 +370,7 @@ class ReportViewer(tk.Tk):
                 str(finding_count) if finding_count else "",
                 "已审" if self.state["files"].get(file_id, {}).get("reviewed") else "未审",
             ),
-            tags=tags,
+            tags=self._file_tags(file_id),
         )
         self.item_files[(tree, item)] = file_id
         self.display_names[(tree, item)] = display
@@ -422,31 +421,40 @@ class ReportViewer(tk.Tk):
         self.workspace.set(self.last_summary)
         self._fill_scope()
 
+    def _file_tags(self, file_id):
+        # Use a single colour tag so Tcl tag registration order cannot mask a warning.
+        if file_id in self.drift or self.content_status.get(file_id) == "检测失败":
+            return ("drift",)
+        if self.findings_by_file.get(file_id):
+            return ("finding",)
+        if self.state["files"].get(file_id, {}).get("reviewed"):
+            return ("reviewed",)
+        return ()
+
     def _refresh_file_views(self):
         for (tree, item), file_id in self.item_files.items():
             values = list(tree.item(item, "values"))
             values[2] = self.content_status.get(file_id, "等待刷新")
             values[4] = "已审" if self.state["files"].get(file_id, {}).get("reviewed") else "未审"
-            tags = []
-            if file_id in self.drift:
-                tags.append("drift")
-            if self.findings_by_file.get(file_id):
-                tags.append("finding")
-            if self.state["files"].get(file_id, {}).get("reviewed"):
-                tags.append("reviewed")
-            tree.item(item, values=values, tags=tags)
+            tree.item(item, values=values, tags=self._file_tags(file_id))
         self._update_overview()
 
     def _resize_tree(self, tree):
         if not tree.winfo_exists():
             return
-        default_font = tkfont.nametofont("TkDefaultFont")
-        path_width = max(60, tree.column("#0", "width") - 45)
+        default_font = self.look.ui
+        path_width = tree.column("#0", "width")
         summary_width = max(60, tree.column("summary", "width") - 12)
         for (target, item), file_id in self.item_files.items():
             if target != tree:
                 continue
-            tree.item(item, text=ellipsize(self.display_names[(tree, item)], default_font, path_width))
+            depth = 1
+            parent = tree.parent(item)
+            while parent:
+                depth += 1
+                parent = tree.parent(parent)
+            available = max(60, path_width - self.look.px(18 * depth + 8))
+            tree.item(item, text=ellipsize(self.display_names[(tree, item)], default_font, available))
             values = list(tree.item(item, "values"))
             values[0] = ellipsize(self.explanations[file_id].get("summary", ""), default_font, summary_width)
             tree.item(item, values=values)
@@ -799,6 +807,7 @@ class ReportViewer(tk.Tk):
                 self.content_status[file_id] = "快照后已删除"
             else:
                 self.content_status[file_id] = "快照后已修改"
+        self.sync_label.configure(fg=C["warning"] if self.drift else C["muted"])
         self.sync_status.set(
             f"快照后变化 {len(self.drift)} · 按文件内容核对，包含已提交的变化"
         )
@@ -813,6 +822,7 @@ class ReportViewer(tk.Tk):
         last = self.last_refresh_success.strftime("%H:%M:%S") if self.last_refresh_success else "尚无成功刷新"
         self.workspace.set("刷新失败 · 上次成功结果 " + self.last_summary
                            if self.last_refresh_success else "刷新失败 · 暂无工作区数据")
+        self.sync_label.configure(fg=C["danger"])
         self.sync_status.set(f"刷新失败 · 最近成功 {last} · {error}")
 
     def _close(self):

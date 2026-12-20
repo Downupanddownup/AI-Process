@@ -2,20 +2,25 @@
 import tkinter as tk
 from tkinter import ttk
 
+from .viewer_theme import COLORS, theme
+
 
 class ReviewPage(tk.Frame):
     def __init__(self, parent, toolbar, title, content=""):
         super().__init__(parent)
         self.title = title
         self.expanded = True
-        self.toggle_button = ttk.Button(toolbar, text="收起" + title, command=self.toggle)
-        self.toggle_button.pack(side="left", padx=4)
+        if title:
+            self.toggle_button = toolbar.add(ttk.Button(toolbar, text="收起" + title, command=self.toggle))
         self.canvas = tk.Canvas(self, highlightthickness=0, width=1, height=1)
         self.bar = ttk.Scrollbar(self, command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.canvas.pack(side="left", expand=True, fill="both")
-        self.notes = tk.Text(self.canvas, wrap="word", font="TkDefaultFont", borderwidth=0,
-                             padx=9, pady=6, width=1, height=1, takefocus=False)
+        style = theme(parent)
+        x, y = style.metrics["notes_pad"]
+        self.notes = tk.Text(self.canvas, wrap="word", font=style.ui, borderwidth=0,
+                             bg=COLORS["panel"], fg=COLORS["text"], highlightthickness=0,
+                             padx=x, pady=y, width=1, height=1, takefocus=False)
         self.body = tk.Frame(self.canvas)
         self.header = self.canvas.create_window(0, 0, window=self.notes, anchor="nw")
         self.main = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
@@ -23,7 +28,10 @@ class ReviewPage(tk.Frame):
         self.notes.bind("<Configure>", self._layout)
         self.notes.bind("<MouseWheel>", self._wheel)
         self.canvas.bind("<MouseWheel>", self._wheel)
+        self.min_body = style.px(210)
         self.set_text(content)
+        if not title:
+            self.toggle()
 
     def set_text(self, content):
         self.notes.configure(state="normal")
@@ -38,7 +46,8 @@ class ReviewPage(tk.Frame):
 
     def toggle(self):
         self.expanded = not self.expanded
-        self.toggle_button.configure(text=("收起" if self.expanded else "展开") + self.title)
+        if self.title:
+            self.toggle_button.configure(text=("收起" if self.expanded else "展开") + self.title)
         self.canvas.itemconfigure(self.header, state="normal" if self.expanded else "hidden")
         self.canvas.yview_moveto(0)
         self._layout()
@@ -53,7 +62,7 @@ class ReviewPage(tk.Frame):
             lines = self.notes.count("1.0", "end-1c", "displaylines")
             self.notes.configure(height=1 + (lines or (0,))[0])
             top = self.notes.winfo_reqheight()
-        room = max(180, height - top)
+        room = max(min(height, self.min_body), height - top)
         self.canvas.coords(self.main, 0, top)
         self.canvas.itemconfigure(self.main, width=width, height=room)
         self.canvas.configure(scrollregion=(0, 0, width, top + room))

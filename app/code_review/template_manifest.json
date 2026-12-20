@@ -16,6 +16,7 @@
     "vcs/git.py",
     "vcs/svn.py",
     "review_page.py",
-    "review_navigation.py"
+    "review_navigation.py",
+    "viewer_theme.py"
   ]
 }
