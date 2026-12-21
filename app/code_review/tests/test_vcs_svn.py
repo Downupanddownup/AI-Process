@@ -57,6 +57,21 @@ class SvnWorkingCopyTests(unittest.TestCase):
         self.assertTrue(change.binary)
         self.assertNotIn(b"@@", self.adapter.current_diff(change))
 
+    def test_unversioned_directory_expands_to_files(self):
+        nested = self.wc / "src" / "新建目录" / "nested"
+        nested.mkdir(parents=True)
+        (nested / "main.py").write_text("print('new')\n", encoding="utf-8")
+        (nested / "empty.txt").write_bytes(b"")
+
+        changes = self.adapter.statuses()
+
+        self.assertEqual([
+            "src/新建目录/nested/empty.txt",
+            "src/新建目录/nested/main.py",
+        ], sorted(change.newPath for change in changes))
+        self.assertTrue(all(change.changeType == "added" for change in changes))
+        self.assertTrue(all(change.status == "unversioned" for change in changes))
+
     def test_status_and_latest_have_constant_command_count(self):
         (self.wc / "src/app.py").write_text("changed", encoding="utf-8")
         snapshot = self.adapter.statuses()[0].to_dict()

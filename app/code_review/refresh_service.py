@@ -19,6 +19,8 @@ def refresh_report(report_root: str | Path) -> dict:
     root = Path(report_root)
     report, adapter = _adapter(root)
     current = adapter.statuses()
+    fact_statuses = {item["changeId"]: item.get("status")
+                     for item in report.get("facts", {}).get("changes", [])}
     drift = []
     for snapshot in report.get("snapshots", []):
         path = snapshot.get("afterPath") or snapshot.get("newPath")
@@ -30,7 +32,10 @@ def refresh_report(report_root: str | Path) -> dict:
             continue
         target = adapter.root / path
         exists = target.exists() and target.is_file()
-        digest = hashlib.sha256(target.read_bytes()).hexdigest() if exists else None
+        if not exists and fact_statuses.get(snapshot["changeId"]) == "missing":
+            digest = snapshot["afterSha256"]
+        else:
+            digest = hashlib.sha256(target.read_bytes()).hexdigest() if exists else None
         if digest != snapshot["afterSha256"]:
             drift.append({"changeId": snapshot["changeId"], "path": path, "currentSha256": digest})
     return {
@@ -82,7 +87,7 @@ def latest_texts(report_root: str | Path, change_id: str) -> LatestTextResult:
     match = match_change(snapshot, adapter.statuses())
     if match is None:
         return LatestTextResult("", "", "当前工作区无此文件变化")
-    if match.newPath and not (adapter.root / match.newPath).is_file():
+    if match.newPath and match.status != "missing" and not (adapter.root / match.newPath).is_file():
         raise VcsError(f"当前文件已不可读，请刷新：{match.newPath}")
     before = normalize_newlines(decode_text(adapter.base_bytes(match))[0])
     after = normalize_newlines(decode_text(adapter.current_bytes(match))[0])
