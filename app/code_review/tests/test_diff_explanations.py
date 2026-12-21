@@ -67,6 +67,8 @@ class ExplanationTests(unittest.TestCase):
             build_report(self.repo, self.theme, "git", data["analysis"])
 
     def test_snapshot_navigation_and_quote(self):
+        explanation = "改了什么　设定上限，再判断退出。\n为什么改　持续失败时任务需要退出。"
+        self.notes[0]["text"] = explanation
         root, data = self.report()
         a,b = [snapshot_text(root, data["snapshots"][0], side) for side in ("before","after")]
         parent = tk.Tk()
@@ -109,7 +111,10 @@ class ExplanationTests(unittest.TestCase):
             for token in ("N01", "D02", "D03", "设定上限"):
                 self.assertIn(token, ref.header())
         body = next(widget for widget in view.popup.winfo_children() if isinstance(widget, tk.Text))
-        body.tag_add("sel", "1.0", "1.4")
+        self.assertIn(explanation, win.page.notes.get("1.0", "end"))
+        self.assertEqual(explanation, body.get("1.0", "end-1c"))
+        self.assertIn(explanation, ref.header())
+        body.tag_add("sel", "1.5", "1.9")
         with patch("tkinter.Menu.tk_popup", autospec=True) as menu, \
                 patch("app.code_review.diff_explanation_view.open_feedback") as feedback:
             body.event_generate("<Button-3>", x=5, y=5)
@@ -199,6 +204,29 @@ class ExplanationTests(unittest.TestCase):
         page.toggle()
         parent.update()
         self.assertEqual(page.canvas.yview()[0], 0)
+
+    def test_exclusions_collapse_without_hiding_warnings(self):
+        self.draft["exclusions"] = [dict(path=f"cache/{i}.pyc", reason="缓存") for i in range(18)]
+        self.draft["unresolved"] = [dict(path="pending.py", reason="归属未知")]
+        self.draft["fileExplanations"][0]["origin"] = "mixed"
+        root, _ = self.report()
+        with patch.object(ReportViewer, "refresh", lambda self: None):
+            viewer = ReportViewer(root)
+        self.addCleanup(viewer._close)
+        viewer.attributes("-alpha", 0)
+        viewer.update()
+        notes = viewer.page.notes
+        for expanded in (False, True, False):
+            viewer._fill_scope()
+            viewer.update()
+            value = notes.get("1.0", "end")
+            self.assertEqual("cache/17.pyc" in value, expanded)
+            self.assertIn("排除明细（18 项）", value)
+            self.assertIn("pending.py", value)
+            self.assertIn("累计差异", value)
+            x, y, _, _ = notes.bbox(notes.tag_ranges("exclusion_link")[0])
+            for event in ("<Motion>", "<Button-1>", "<ButtonRelease-1>"):
+                notes.event_generate(event, x=x+1, y=y+1)
 
     def test_icons_and_finding_coexist(self):
         (self.repo / "src/staged.py").unlink()

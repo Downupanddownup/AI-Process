@@ -10,11 +10,10 @@ def file_neighbors(order, current, eligible):
     return previous, following, f"{index + 1} / {len(visible)}"
 
 
-def scope_text(analysis, paths, outside):
+def scope_sections(analysis, paths, outside):
     items = analysis["fileExplanations"]
     mixed = [paths[x["changeId"]] for x in items if x["origin"] == "mixed"]
-    total = sum(x["origin"] in ("ai", "mixed") for x in items)
-    lines = [analysis.get("taskSummary", ""), f"纳入 {total} 个文件，其中 {total-len(mixed)} 个仅本轮修改。"]
+    lines = [analysis.get("taskSummary", "").strip()]
     if mixed:
         lines.append(f"含此前未提交改动 {len(mixed)} 个，双栏显示累计差异 · " + "、".join(mixed))
     excluded = {}
@@ -34,12 +33,19 @@ def scope_text(analysis, paths, outside):
                     group.setdefault(reason, "")
             else:
                 group.setdefault(str(entry), "")
-    for label, group in (("原有排除", excluded), ("待核实", pending)):
+    details = []
+    for label, group, target in (("原有排除", excluded, details), ("待核实", pending, lines)):
         by_reason = {}
         for path, reason in group.items():
             by_reason.setdefault(reason, []).append(path)
         for reason, names in by_reason.items():
-            lines.append(f"{label} {len(names)} 项 · " + "、".join(names) + (f"（{reason}）" if reason else ""))
+            target.append(f"{label} {len(names)} 项 · " + "、".join(names) + (f"（{reason}）" if reason else ""))
     if outside:
         lines.append("当前快照清单外 · " + "、".join(dict.fromkeys(outside)))
-    return "\n".join(lines)
+    return "\n".join(filter(None, lines)), len(excluded), "\n".join(details)
+
+
+def scope_text(analysis, paths, outside):
+    """Full plain-text scope, including excluded paths and reasons."""
+    summary, _, details = scope_sections(analysis, paths, outside)
+    return "\n".join(filter(None, (summary, details)))

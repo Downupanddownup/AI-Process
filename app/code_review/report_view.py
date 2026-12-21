@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .viewer_theme import COLORS as C, Toolbar, theme, file_change_icons
 from .review_page import ReviewPage
-from .review_navigation import file_neighbors, scope_text
+from .review_navigation import file_neighbors, scope_sections
 
 from .diff_engine import prepare_alignment
 from .diff_view import DiffWindow
@@ -170,6 +170,12 @@ class ReportViewer(tk.Tk):
         toolbar.pack(fill="x", padx=pad, pady=gap)
         self.refresh_button = toolbar.add(ttk.Button(toolbar, text="刷新当前状态", command=self.refresh))
         self.page = ReviewPage(self, toolbar, "审阅范围")
+        self.exclusions_expanded = False
+        notes = self.page.notes
+        notes.tag_configure("exclusion_link", foreground=C["accent"], underline=True)
+        notes.tag_bind("exclusion_link", "<Button-1>", self._toggle_exclusions)
+        notes.tag_bind("exclusion_link", "<Enter>", lambda event: notes.configure(cursor="hand2"))
+        notes.tag_bind("exclusion_link", "<Leave>", lambda event: notes.configure(cursor=""))
         self.unread_button = toolbar.add(ttk.Button(toolbar, text="只看未审", command=self.toggle_unread_filter), group=True)
         self.drift_button = toolbar.add(ttk.Button(toolbar, text="只看快照后变化", command=self.toggle_drift_filter))
         toolbar.add(ttk.Button(toolbar, text="查看全部变化", command=lambda: self.notebook.select(self.current.master)))
@@ -719,9 +725,7 @@ class ReportViewer(tk.Tk):
             if window is not None:
                 messagebox.showerror("快照不可用", f"{self._path(file_id)}\n{exc}", parent=window)
                 return False
-            self._fill_scope()
-            self.page.set_text(f"快照不可用 · {exc}\n{self._details(file_id)}\n\n" +
-                               self.page.notes.get("1.0", "end-1c"))
+            self._fill_scope(f"快照不可用 · {exc}\n{self._details(file_id)}\n\n")
             self.page.canvas.yview_moveto(0)
             if not self.page.expanded:
                 self.page.toggle()
@@ -791,11 +795,28 @@ class ReportViewer(tk.Tk):
                 ])
         return "\n".join(lines)
 
-    def _fill_scope(self):
+    def _toggle_exclusions(self, event):
+        self.exclusions_expanded = not self.exclusions_expanded
+        self._fill_scope()
+        self.page.canvas.yview_moveto(0)
+        return "break"
+
+    def _fill_scope(self, notice=""):
         paths = {key: self._path(key) for key in self.facts}
         outside = [item.get("newPath") or item.get("oldPath") for item in self.current_changes
                    if item["changeId"] not in self.facts]
-        self.page.set_text(scope_text(self.report["analysis"], paths, outside))
+        summary, count, details = scope_sections(self.report["analysis"], paths, outside)
+
+        def append_exclusions(text):
+            if count:
+                action = "收起" if self.exclusions_expanded else "展开"
+                if summary:
+                    text.insert("end", "\n")
+                text.insert("end", f"{action}排除明细（{count} 项）", "exclusion_link")
+                if self.exclusions_expanded:
+                    text.insert("end", "\n" + details, ())
+
+        self.page.set_text(notice + summary, append_exclusions)
 
     def toggle_unread_filter(self):
         self.only_unread = not self.only_unread

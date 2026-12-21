@@ -71,12 +71,14 @@ prepare 返回 diffPoints 路径。diff_points.json 按 files.F1.points 等列�
 
 fileExplanations 项下可选 diffExplanations 数组。每项必填 primaryPointId、非空 text，可选 relatedPointIds、findingIds。只引用本批本文件可用点，关联点不重复、不含主点；建议编号必须唯一且属于同一文件。仅 ai、mixed 可挂说明。新增、整文件删除和无点文件不填或填空数组。
 
+text 沿用一个字符串，JSON 中用 \n 分隔“改了什么”和“为什么改”两行，解码后为真实换行。旧报告仍按原文读取。
+
 示例（假定 F1 有对应位置）：
 
 ~~~json
 "diffExplanations": [
-  {"primaryPointId":"F1-D02","relatedPointIds":["F1-D03"],"text":"上限和退出判断共同避免无限重试。"},
-  {"primaryPointId":"F1-D04","text":"删除旧检查后，需核实入口是否仍受保护。"}
+  {"primaryPointId":"F1-D02","relatedPointIds":["F1-D03"],"text":"改了什么　设置重试上限并在耗尽次数后退出。\n为什么改　持续失败时，无限重试会占用发送任务。"},
+  {"primaryPointId":"F1-D04","text":"改了什么　删除调用方的重复检查。\n为什么改　根据代码推测，校验已经下移。还有哪些入口绕过下游校验仍待核实。"}
 ]
 ~~~
 
