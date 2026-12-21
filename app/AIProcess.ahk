@@ -22,6 +22,7 @@ global LibDir := AppRoot "\lib"
 #Include %A_ScriptDir%\modules\knowledge\definition\KnowledgeReference.ahk
 #Include %A_ScriptDir%\modules\knowledge\repository\KnowledgeRepository.ahk
 #Include %A_ScriptDir%\modules\knowledge\action\KnowledgeBodyCopy.ahk
+#Include %A_ScriptDir%\modules\knowledge\action\KnowledgeBodyPreview.ahk
 #Include %A_ScriptDir%\modules\knowledge\action\KnowledgeReferenceCopy.ahk
 #Include %A_ScriptDir%\modules\knowledge\query\KnowledgeQuery.ahk
 #Include %A_ScriptDir%\modules\knowledge\usage\KnowledgeCopyLog.ahk

@@ -8,7 +8,7 @@ global KnowledgeClearButton := ""
 global KnowledgeResultText := ""
 global KnowledgeList := ""
 global KnowledgeTitle := ""
-global KnowledgeOpenButton := ""
+global KnowledgePreviewButton := ""
 global KnowledgePurposeLabel := ""
 global KnowledgePurposeText := ""
 global KnowledgePreview := ""
@@ -54,7 +54,7 @@ ToggleKnowledgePanel(*) {
 }
 
 CreateKnowledgePanel() {
-    global KnowledgeTitle, KnowledgeOpenButton
+    global KnowledgeTitle, KnowledgePreviewButton
     global KnowledgeGui, KnowledgeSearchEdit, KnowledgeDomainCombo, KnowledgeKindCombo
     global KnowledgeClearButton, KnowledgeResultText, KnowledgeList, KnowledgePurposeLabel
     global KnowledgePurposeText, KnowledgePreview, KnowledgeReferenceLabel, KnowledgeReferenceList
@@ -115,8 +115,8 @@ CreateKnowledgePanel() {
     KnowledgeCopyBodyButton.OnEvent("Click", CopyKnowledgeBody)
     KnowledgeCopyReferenceButton := KnowledgeGui.AddButton("x+8 yp w92 h28", "复制引用")
     KnowledgeCopyReferenceButton.OnEvent("Click", CopyKnowledgeReference)
-    KnowledgeOpenButton := KnowledgeGui.AddButton("x+8 yp w92 h28 Disabled", "打开正文")
-    KnowledgeOpenButton.OnEvent("Click", OpenKnowledgeBody)
+    KnowledgePreviewButton := KnowledgeGui.AddButton("x+8 yp w92 h28 Disabled", "预览正文")
+    KnowledgePreviewButton.OnEvent("Click", PreviewKnowledgeBody)
     KnowledgeCloseButton := KnowledgeGui.AddButton("x+8 yp w76 h28", "关闭")
     KnowledgeCloseButton.OnEvent("Click", CloseKnowledgePanel)
     KnowledgeStatus := KnowledgeGui.AddText("x+16 yp+5 w300 h20", "")
@@ -136,7 +136,7 @@ OnKnowledgePanelSize(gui, minMax, width, height, *) {
 }
 
 LayoutKnowledgePanel(width, height) {
-    global KnowledgeOpenButton
+    global KnowledgePreviewButton
     global KnowledgeGui, KnowledgeSearchEdit, KnowledgeDomainCombo, KnowledgeKindCombo
     global KnowledgeClearButton, KnowledgeResultText, KnowledgeList
     global KnowledgeReferenceLabel, KnowledgeReferenceList
@@ -180,12 +180,12 @@ LayoutKnowledgePanel(width, height) {
     KnowledgeStatsText.Move(margin, bottomY - 24, leftWidth, 20)
     KnowledgeCopyBodyButton.Move(margin, bottomY, 92, 28)
     KnowledgeCopyReferenceButton.Move(margin + 100, bottomY, 92, 28)
-    KnowledgeOpenButton.Move(margin + 200, bottomY, 92, 28)
+    KnowledgePreviewButton.Move(margin + 200, bottomY, 92, 28)
     KnowledgeCloseButton.Move(width - 88, bottomY, 76, 28)
     KnowledgeStatus.Move(margin + 300, bottomY + 5, width - 420, 20)
 
     for ctrl in [KnowledgeReferenceLabel,
-        KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton, KnowledgeOpenButton, KnowledgeCloseButton] {
+        KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton, KnowledgePreviewButton, KnowledgeCloseButton] {
         ctrl.Redraw()
     }
 }
@@ -319,7 +319,7 @@ OnKnowledgeItemDoubleClick(ctrl, row, *) {
 }
 
 UpdateKnowledgePreview() {
-    global KnowledgeTitle, KnowledgeOpenButton
+    global KnowledgeTitle, KnowledgePreviewButton
     global KnowledgeList, KnowledgeVisibleItems, KnowledgeCurrentKey, KnowledgeCurrentName
     global KnowledgePurposeText, KnowledgePreview
     row := KnowledgeList.GetNext(0)
@@ -340,7 +340,7 @@ UpdateKnowledgePreview() {
         RefreshKnowledgeSelectionStats(item.Key)
         KnowledgeCopyBodyButton.Enabled := true
         KnowledgeCopyReferenceButton.Enabled := true
-        KnowledgeOpenButton.Enabled := true
+        KnowledgePreviewButton.Enabled := true
         KnowledgeStatus.Text := ""
     } catch as e {
         ClearKnowledgeSelection("预览失败：" e.Message)
@@ -371,7 +371,7 @@ RefreshKnowledgeReferences(key) {
 }
 
 ClearKnowledgeSelection(message := "") {
-    global KnowledgeTitle, KnowledgeOpenButton
+    global KnowledgeTitle, KnowledgePreviewButton
     global KnowledgeCurrentKey, KnowledgeCurrentName
     global KnowledgePurposeText, KnowledgePreview, KnowledgeReferenceList
     global KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton, KnowledgeStatus, KnowledgeStatsText
@@ -379,7 +379,7 @@ ClearKnowledgeSelection(message := "") {
     KnowledgeCurrentName := ""
     KnowledgeTitle.Value := ""
     LayoutKnowledgePreview()
-    KnowledgeOpenButton.Enabled := false
+    KnowledgePreviewButton.Enabled := false
     KnowledgePurposeText.Value := ""
     KnowledgePreview.Value := message
     KnowledgeReferenceList.Delete()
@@ -391,21 +391,17 @@ ClearKnowledgeSelection(message := "") {
     KnowledgeStatus.Text := message
 }
 
-OpenKnowledgeBody(*) {
-    global KnowledgeCurrentKey, KnowledgeStatus
+PreviewKnowledgeBody(*) {
+    global AppRoot, KnowledgeCurrentKey, KnowledgeStatus
     if KnowledgeCurrentKey = "" {
         return
     }
     try {
-        path := KnowledgeRepository.BodyPath(KnowledgeCurrentKey)
-        if !FileExist(path) || DirExist(path) {
-            KnowledgeStatus.Text := "正文文件缺失：" path
-            return
-        }
+        path := KnowledgeBodyPreview.Create(AppRoot, KnowledgeCurrentKey)
         KnowledgeStatus.Text := ""
         EditorOpener.Open(path)
     } catch as e {
-        KnowledgeStatus.Text := "正文打开失败：" e.Message
+        KnowledgeStatus.Text := "正文预览失败：" e.Message
     }
 }
 
