@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 from pathlib import Path
 
 from . import REPORT_SCHEMA_VERSION
@@ -19,7 +20,7 @@ def validate_report(report_root: str | Path) -> dict:
         return {"valid": False, "errors": [f"无法读取报告：{exc}"], "warnings": warnings}
     if report.get("schemaVersion") != REPORT_SCHEMA_VERSION:
         errors.append("报告 schemaVersion 不受支持")
-    changes = {item["changeId"] for item in report.get("facts", {}).get("changes", [])}
+    changes = {item["changeId"]: item for item in report.get("facts", {}).get("changes", [])}
     explanations = report.get("analysis", {}).get("fileExplanations", [])
     included = {item["changeId"] for item in explanations if item.get("origin") in ("ai", "mixed")}
     for item in explanations:
@@ -28,7 +29,7 @@ def validate_report(report_root: str | Path) -> dict:
         if item.get("origin") not in ("ai", "preexisting", "mixed", "unknown"):
             errors.append(f"未知 origin：{item.get('origin')}")
     known = {item["changeId"] for item in explanations}
-    missing = sorted(changes - known)
+    missing = sorted(changes.keys() - known)
     unresolved = report.get("analysis", {}).get("unresolved", [])
     if missing or unresolved:
         warnings.append(f"存在未分类 VCS 变化：{len(set(missing) | {item.get('changeId') for item in unresolved})} 项")
@@ -39,12 +40,34 @@ def validate_report(report_root: str | Path) -> dict:
     for finding in report.get("analysis", {}).get("qualityFindings", []):
         if finding.get("changeId") not in changes:
             errors.append(f"质量建议 {finding.get('id')} 引用未知变化")
+    def location(key):
+        fact = changes.get(key, {})
+        return fact.get("newPath") or fact.get("oldPath") or str(key)
+
+    seen = set()
     for snapshot in report.get("snapshots", []):
+        key = snapshot.get("changeId")
+        if key in seen:
+            errors.append(f"重复快照：{location(key)}")
+            continue
+        seen.add(key)
+        if key not in included or key not in changes:
+            errors.append(f"多余快照：{location(key)}")
+            continue
+        fact = changes[key]
+        for field in ("oldPath", "newPath", "changeType"):
+            if snapshot.get(field) != fact.get(field):
+                errors.append(f"快照 {field} 与采集记录不一致：{location(key)}")
+        for side, field in (("before", "baseSha256"), ("after", "currentSha256")):
+            if not fact.get(field) or snapshot.get(side + "Sha256") != fact[field]:
+                errors.append(f"快照 {side} 与采集内容不一致：{location(key)}")
         try:
             read_snapshot(root, snapshot, "before")
             read_snapshot(root, snapshot, "after")
-        except (OSError, ValueError, RuntimeError) as exc:
-            errors.append(str(exc))
+        except (OSError, ValueError, RuntimeError, KeyError, EOFError, zlib.error) as exc:
+            errors.append(f"{location(key)}：{exc}")
+    for key in sorted(included - seen):
+        errors.append(f"缺少快照：{location(key)}")
     try:
         ReviewStateStore(root, report["reportId"]).load()
     except (OSError, RuntimeError) as exc:
@@ -54,4 +77,4 @@ def validate_report(report_root: str | Path) -> dict:
     if not (root / "viewer" / "viewer_main.py").exists():
         errors.append("缺少独立查看器入口")
     return {"valid": not errors, "reportId": report.get("reportId"), "errors": errors, "warnings": warnings,
-            "requiresAttention": bool(missing) or any(item.get("origin") == "unknown" for item in explanations)}
+            "requiresAttention": bool(warnings) or any(item.get("origin") == "unknown" for item in explanations)}

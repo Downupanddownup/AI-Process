@@ -19,7 +19,11 @@ class ReportBuildError(RuntimeError):
 
 def export_facts(project: str | Path, vcs: str | None = None) -> dict:
     adapter = open_working_copy(project, vcs)
-    changes = [change.to_dict() for change in adapter.changes()]
+    return fact_record(adapter, adapter.changes())
+
+
+def fact_record(adapter, records) -> dict:
+    changes = [change.to_dict() for change in records]
     return {
         "projectPath": str(adapter.root),
         "vcs": adapter.vcs,
@@ -51,13 +55,23 @@ def _launcher() -> str:
     return "@echo off\r\nsetlocal\r\npushd \"%~dp0\"\r\nwhere pythonw >nul 2>nul\r\nif errorlevel 1 (\r\n  echo Code Review report failed to start: pythonw.exe was not found.\r\n  pause\r\n  exit /b 1\r\n)\r\nstart \"Code Review\" /D \"%~dp0\" pythonw -m viewer.viewer_main %*\r\nif errorlevel 1 (\r\n  echo.\r\n  echo Code Review report failed to start.\r\n  pause\r\n)\r\npopd\r\n"
 
 
-def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path: str | Path,
-                 expected_facts_fingerprint: str | None = None) -> dict:
+def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path: str | Path | dict,
+                 expected_facts_fingerprint: str | None = None, *, prepared=None) -> dict:
     adapter = open_working_copy(project, vcs)
-    facts = export_facts(adapter.root, adapter.vcs)
+    records = adapter.changes()
+    facts = fact_record(adapter, records)
+    if prepared is not None:
+        if Path(prepared["projectPath"]) != adapter.root or prepared["vcs"] != adapter.vcs:
+            raise ReportBuildError("工作副本已变化，请重新准备")
+        expected_facts_fingerprint = prepared["factsFingerprint"]
     if expected_facts_fingerprint and facts["factsFingerprint"] != expected_facts_fingerprint:
+        if prepared is not None:
+            old = {x["changeId"]: x for x in prepared["changes"]}
+            new = {x["changeId"]: x for x in facts["changes"]}
+            paths = [x["newPath"] or x["oldPath"] for k, x in (old | new).items() if old.get(k) != new.get(k)]
+            raise ReportBuildError("请重新准备并复核变化：" + "、".join(paths or ["清单顺序变化"]))
         raise ReportBuildError("VCS 事实已经变化，请重新导出并核对 AI 分析")
-    analysis = read_json(Path(analysis_path))
+    analysis = analysis_path if isinstance(analysis_path, dict) else read_json(Path(analysis_path))
     explanations = analysis.get("fileExplanations", [])
     fact_ids = {item["changeId"] for item in facts["changes"]}
     explained_ids = {item.get("changeId") for item in explanations}
@@ -84,10 +98,10 @@ def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path
     try:
         building.mkdir()
         _copy_template(package_root, building / "viewer")
-        by_id = {item.changeId: item for item in adapter.changes()}
         origin_by_id = {item["changeId"]: item["origin"] for item in explanations}
         snapshots = []
-        for change_id_value, change in by_id.items():
+        for change in records:
+            change_id_value = change.changeId
             if origin_by_id.get(change_id_value) not in ("ai", "mixed"):
                 continue
             before = adapter.base_bytes(change)
@@ -123,5 +137,5 @@ def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path
         if building.exists():
             shutil.rmtree(building)
         raise
-    return {"reportRoot": str(final), "reportId": report_id, "validation": validate_report(final),
+    return {"reportRoot": str(final), "reportId": report_id, "validation": validation,
             "unclassified": unclassified}

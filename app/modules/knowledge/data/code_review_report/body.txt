@@ -1,27 +1,42 @@
-这是一种在代码实施后帮助人完成 Code Review 的能力。AI Process 仍由人主导；报告用于降低理解大批改动的成本，不替代人工批准，也不把质量建议当成修改授权。
+# Code Review 代码变更审查报告
 
-一、目的与标准
+## 一、使用场景、人的意图与交付标准
 
-只审本次 AI 实际改动。任务前改动排除，同文件混合修改标为 mixed，无法确认标为 unknown。报告至少提供业务与工程目录两种视图、文件和函数摘要、可引用质量建议、跨视图共享且去重的审阅状态、当轮完整快照、与 IDE 当前变化一致的实时差异，以及快照漂移检测。未改文件不进入清单；报告不承诺发现应做而未做的需求。减少执行拆分不是成功指标。
+你收到这条知识库引用时，用户希望你在代码实施完成后，**调用 AI Process 已提供的 Code Review 元能力，为这次任务的实际改动生成一份可直接打开的独立审查报告**。如果实施前就收到本条目，完成改动后执行。如果已经改完，现在即可补做，无需事先启动工具或保存快照。
 
-二、完整操作流程
+AI Process 已经提供 Git／SVN 采集工具、固定的报告查看器、报告构建及校验工具。**你的工作是核实改动、制备分析数据、调用工具并交付报告入口。** 不要自行开发查看器、另做网页或用一篇 Markdown 总结代替独立报告。工具不可用时，说明卡在哪一步和已有产物，保留可以继续处理的材料。
 
-1. 读取本次需求、实施方案、执行记录和项目结构；实施前收到本条目时改完后执行，实施后收到时直接补做。
-2. 按 app/cli/CodeReviewDetectVcs/CodeReviewDetectVcs.md 检测工作副本。Git 与 SVN 同时存在时把选择交给用户，不默认挑选。
-3. 按 app/cli/CodeReviewExportFacts/CodeReviewExportFacts.md 导出 facts.json。版本事实只能由工具产生。
-4. 对照执行记录和 facts 编写 analysis.json，契约见 {{ref:report_contract}}。
-5. 读取 app/modules/knowledge/data/maintainable_code_quality/body.txt，对实际改动自查；建议给编号、位置、依据、后果和验证状态，放在对应业务组，不自动修改。
-6. 按 app/cli/CodeReviewBuildReport/CodeReviewBuildReport.md 构建到当前 AI Process 主题目录。事实指纹变化时重新核对，不套用旧分析。
-7. 按 app/cli/CodeReviewValidateReport/CodeReviewValidateReport.md 校验，再按 app/cli/CodeReviewOpenReport/CodeReviewOpenReport.md 打开。
-8. 实际检查总览、业务与工程视图、推荐阅读顺序与翻页、逐文件快照漂移、质量建议总览、快照、最新差异、刷新和状态切换。通过双栏选区或质量建议右键引用，可以把人的意见追加到报告父目录最新版本对应的回复文件；通过文件右键可用本机源码编辑器打开工作区当前文件。交付检查见 {{ref:delivery_checklist}}。
-9. 交付报告入口，说明纳入、排除、混合、未知项和质量建议。后续修改后再次执行，生成全新目录，不继承旧审阅状态。
+一次实施可能改动几十个文件。人想先了解改了哪些业务、为什么改、哪些文件应该放在一起看，再决定阅读顺序和审查深度。报告应让人能够：
 
-三、元能力清单
+- 从业务分组和工程目录两个角度定位同一文件，先看文件及函数说明，再核实当时的真实差异。能区分报告保存的快照和工作区当前差异，发现文件后来又有变化。
+- 按推荐顺序阅读和翻页，随时中断或继续。一个文件出现在多个业务组时，共享审阅状态，汇总只计一次。
+- 查看有编号、有依据的质量建议，从代码选区或建议引用内容写下意见，必要时打开工作区源码。
 
-- DetectVcs：识别仓库和双 VCS 歧义。
-- ExportFacts：提供稳定 changeId、当前变化与事实指纹。
-- BuildReport：实例化固定模板，保存完整快照并原子生成报告。
-- ValidateReport：检查结构、引用、快照、状态和启动文件。
-- OpenReport：启动独立报告。
+报告只覆盖这次任务实际发生的改动。未改文件不进入清单，报告也不能保证发现需求中应做而未做的内容。审阅进度、是否接受实现、是否采纳建议和授权修改都由人决定。即使关键代码最终仍由人逐行审完，只要减少了找文件、重建业务关系和记忆进度的劳动，就实现了工具的价值。
 
-具体参数只看各 CLI 目录的 MD。AI 不重新设计或修改查看器通用代码，只制备本次数据、调用元能力并检验成品。
+## 二、报告生成与交付流程
+
+1. **确定审查对象和交付位置。** 读取这次需求、实施方案、执行记录和项目结构。下文的 app/ 路径相对于 AI Process 安装根目录。--project 指向实际改动的项目，--theme 指向这次需求所在的 AI Process 主题目录。举例说，审查短信项目时，从 AI Process 调用工具，采集短信项目的变更，把成品交到对应的需求主题目录。能从已有材料确认的信息自行核实。
+2. **调用工具准备材料。** 按 app/cli/CodeReview/CodeReview.md 执行 prepare。Git 和 SVN 同时存在且用户尚未指定时，列出两边根目录和比较范围，请用户选择后继续。遵循所选版本工具的忽略规则。路径、状态、内容指纹等版本事实由工具提供，不修改 facts.json。
+3. **逐项核实哪些改动属于这次任务。** 对照执行记录、返回的文件清单、work 目录里的 changes.diff 和必要源码，按路径核对，不能只比较数量。明确属于本次的填 ai，原有改动填 preexisting 并说明排除依据。同一文件混有两批修改时填 mixed，写清本次改了哪部分。无法可靠判断的填 unknown，说明疑点。已知改过的文件没出现在清单中，先查漏项。缺少整批归属依据时，先查实施记录，仍无法确认再请用户界定范围。
+4. **制备分析数据。** 先读 {{ref:report_contract}}，填写工具生成的 analysis.json。保留批次标识，使用本批短编号。按业务组织文件和阅读顺序，说明关键函数、行为变化、目的及关联。跨业务文件可进入多个组。让人读完说明就能决定下一步看哪些差异。
+5. **开展代码质量自查。** 读取 app/modules/knowledge/data/maintainable_code_quality/body.txt，逐项核实本次改动和跨文件影响。建议给出编号、位置、依据、可能后果和验证状态，区分已验证问题与推测。没有可靠问题可不提建议，不自行修复。
+6. **调用工具生成、校验并打开报告。** 使用 prepare 返回的 work 和本次主题目录，按同一命令说明执行 deliver --open。草稿错误就按提示修正后重试。采集后代码又变化时，重新准备并核实受影响的结论，不能直接沿用旧编号。仅启动失败时保留成品，调用 OpenReport 单独重试。
+7. **把报告交给人。** 按 {{ref:delivery_checklist}} 读取校验结果。校验失败时说明原因，不宣称交付成功。交付可打开的报告入口，简述纳入、排除、混合和未知项、质量建议、告警及未验证事项。启动回执只说明已发起打开。正常交付到此结束，无需模拟点击、截图、翻页、切换审阅状态或试写回复。后续修改后再出报告，生成新目录，不继承旧审阅状态。
+
+## 三、AI Process 已提供的元能力和调用入口
+
+**日常使用组合入口。** 说明见 app/cli/CodeReview/CodeReview.md。在 AI Process 根目录调用，参数中的目录使用绝对路径。
+
+- 准备材料用 `app\cli\CodeReview\CodeReview.bat prepare --project "<被审项目目录>"`。完成版本检测和变化采集，返回文件索引及 work 目录，提供差异、版本事实和待填写的分析草稿。
+- 分析完成后用 `app\cli\CodeReview\CodeReview.bat deliver --work "<上一步返回的目录>" --theme "<本次主题目录>" --open`。还原文件标识、复核变化、构建并校验报告，发起打开，返回报告目录和交付结果。
+
+**以下五项基础元能力也可独立调用。** 日常组合入口已完成相应工作时，无需照表重复执行。需要单独取得某项结果或从失败处继续时，按对应说明调用。
+
+| 元能力 | 能做什么、何时直接用 | 说明入口 |
+|---|---|---|
+| DetectVcs | 检测本机版本命令和工作副本根目录，判断是否需要用户选择 Git 或 SVN。可在采集前单独确认范围 | app/cli/CodeReviewDetectVcs/CodeReviewDetectVcs.md |
+| ExportFacts | 单独导出 facts.json，取得稳定变更标识、变化类型、前后路径、内容指纹及整批事实指纹。可用于核对漏项 | app/cli/CodeReviewExportFacts/CodeReviewExportFacts.md |
+| BuildReport | 用真实变更标识的分析数据及预期指纹构建独立报告，复制固定查看器、保存快照、初始化进度并返回校验结果。日常短编号草稿交给 deliver 转换 | app/cli/CodeReviewBuildReport/CodeReviewBuildReport.md |
+| ValidateReport | 独立复查已有报告的结构、引用、应审清单与快照、内容指纹、状态及启动入口，返回错误和告警 | app/cli/CodeReviewValidateReport/CodeReviewValidateReport.md |
+| OpenReport | 校验并启动已有报告。用户想重新打开或上次仅启动失败时，无需重新分析与构建 | app/cli/CodeReviewOpenReport/CodeReviewOpenReport.md |
