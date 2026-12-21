@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from threading import Lock
 from pathlib import Path
 import re
 import stat
@@ -45,6 +46,22 @@ class CodeReference:
             f"位置：{self.path} {lines}",
             self.code,
         ))
+
+    def render(self, opinion):
+        return f"{self.header()}\n我：{opinion.strip()}"
+
+
+@dataclass(frozen=True)
+class DiffExplanationReference:
+    report_id: str
+    explanation_id: str
+    path: str
+    locations: str
+    excerpt: str
+
+    def header(self):
+        return (f"引用：{self.report_id}｜当轮快照·差异说明 {self.explanation_id}\n"
+                f"位置：{self.path}｜{self.locations}\n{self.excerpt}")
 
     def render(self, opinion):
         return f"{self.header()}\n我：{opinion.strip()}"
@@ -100,7 +117,16 @@ def resolve_reply_target(report_root: str | Path) -> ReplyTarget:
     return ReplyTarget(directory, version, path, info.st_dev, info.st_ino)
 
 
+# Windows 的不同文件描述符可同时定位到同一个文件尾。核对和追加必须一起串行执行。
+_feedback_append_lock = Lock()
+
+
 def append_feedback(report_root: str | Path, expected: ReplyTarget, block: str) -> ReplyTarget:
+    with _feedback_append_lock:
+        return _append_to_verified_reply(report_root, expected, block)
+
+
+def _append_to_verified_reply(report_root: str | Path, expected: ReplyTarget, block: str) -> ReplyTarget:
     current = resolve_reply_target(report_root)
     if (current.version, current.path, current.device, current.inode) != (
             expected.version, expected.path, expected.device, expected.inode):

@@ -11,3 +11,7 @@ prepare 在系统临时目录内建立独立批次。双工作副本返回 requi
 deliver 自动核对批次和变化，生成前校验分析，发布前校验快照和成品。结果含 reportRoot、counts（按归属分别计数，纳入数为 ai 加 mixed）、attention、findings、validation。省略 --open 则仅生成。退出码 1 时读错误和输出。分析错误修正原草稿重试，工作区变化重新 prepare，按路径核对受影响的结论和编号，不覆盖旧草稿。仅启动失败保留成品，用 CodeReviewOpenReport 重试。launched 仅说明发出了启动请求。
 
 临时材料含本地代码和草稿。交付后确认无需复用时可清理本批 work，不能将其随报告分发。
+
+## 快照差异说明
+
+prepare 返回 diffPoints，指向本批只读 diff_points.json。先读报告生成条目的 report_contract 和 explanation_guide，再按文件选点。按 F1-D02 格式填写 diffExplanations。错号重读原文后修正草稿，在当前批次重试。批次、指纹或规则不匹配时核对材料并按需重新准备。

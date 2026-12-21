@@ -10,6 +10,8 @@ from .detect_vcs import open_working_copy
 from .models import facts_fingerprint, read_json, write_json_atomic
 from .report_validator import validate_report
 from .review_state import ReviewStateStore
+from .diff_points import enumerate_diff_points
+from .diff_explanation_validation import snapshot_explanation_errors
 from .snapshot_store import write_snapshot
 
 
@@ -99,7 +101,9 @@ def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path
         building.mkdir()
         _copy_template(package_root, building / "viewer")
         origin_by_id = {item["changeId"]: item["origin"] for item in explanations}
+        by_file = {item["changeId"]: item for item in explanations}
         snapshots = []
+        explanation_number = 0
         for change in records:
             change_id_value = change.changeId
             if origin_by_id.get(change_id_value) not in ("ai", "mixed"):
@@ -113,6 +117,18 @@ def build_report(project: str | Path, theme: str | Path, vcs: str, analysis_path
                 "changeType": change.changeType,
                 "mixedDifference": origin_by_id[change_id_value] == "mixed",
             })
+            item = by_file[change_id_value]
+            if item.get("diffExplanations", []) != []:
+                points, reason = enumerate_diff_points(snapshot, before, after)
+                errors = snapshot_explanation_errors(item, points, analysis.get("qualityFindings", []),
+                                                     change.newPath or change.oldPath, reason, building=True)
+                if errors:
+                    raise ReportBuildError("；".join(errors))
+                notes = item["diffExplanations"]
+                notes.sort(key=lambda n: int(n["primaryPointId"][1:]))
+                for note in notes:
+                    explanation_number += 1
+                    note["id"] = f"N{explanation_number:02}"
             snapshots.append(snapshot)
         report = {
             "schemaVersion": REPORT_SCHEMA_VERSION,

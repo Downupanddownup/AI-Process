@@ -206,6 +206,19 @@ class ViewerTheme:
         tree.tag_configure("directory", foreground=c["muted"])
 
 
+def file_change_icons(parent, look):
+    size = look.px(14)
+    icons = {}
+    for kind, color in (("added", COLORS["success"]), ("deleted", COLORS["danger"])):
+        icon = tk.PhotoImage(master=parent, width=size, height=size)
+        mid, stroke = size // 2, max(1, look.px(1))
+        icon.put(color, to=(1, mid-stroke, size-1, mid+stroke))
+        if kind == "added":
+            icon.put(color, to=(mid-stroke, 1, mid+stroke, size-1))
+        icons[kind] = icon
+    return icons
+
+
 class Toolbar(tk.Frame):
     """Wrap controls using their measured sizes, including translated labels."""
     def __init__(self, parent):

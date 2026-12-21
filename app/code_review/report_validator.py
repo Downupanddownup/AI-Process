@@ -5,6 +5,8 @@ import zlib
 from pathlib import Path
 
 from . import REPORT_SCHEMA_VERSION
+from .diff_points import enumerate_diff_points
+from .diff_explanation_validation import snapshot_explanation_errors
 from .models import read_json
 from .review_state import ReviewStateStore
 from .snapshot_store import read_snapshot
@@ -44,6 +46,13 @@ def validate_report(report_root: str | Path) -> dict:
         fact = changes.get(key, {})
         return fact.get("newPath") or fact.get("oldPath") or str(key)
 
+    by_file = {item["changeId"]: item for item in explanations}
+    if len(by_file) != len(explanations):
+        errors.append("文件说明重复")
+    note_ids = set()
+    for item in explanations:
+        if item.get("diffExplanations", []) != [] and item.get("origin") not in ("ai", "mixed"):
+            errors.append(f"{location(item['changeId'])} 未纳入本轮，不能挂差异说明")
     seen = set()
     for snapshot in report.get("snapshots", []):
         key = snapshot.get("changeId")
@@ -62,8 +71,21 @@ def validate_report(report_root: str | Path) -> dict:
             if not fact.get(field) or snapshot.get(side + "Sha256") != fact[field]:
                 errors.append(f"快照 {side} 与采集内容不一致：{location(key)}")
         try:
-            read_snapshot(root, snapshot, "before")
-            read_snapshot(root, snapshot, "after")
+            before = read_snapshot(root, snapshot, "before")
+            after = read_snapshot(root, snapshot, "after")
+            item = by_file[key]
+            if item.get("diffExplanations", []) != []:
+                points, reason = enumerate_diff_points(snapshot, before, after)
+                problems = snapshot_explanation_errors(item, points, report["analysis"].get("qualityFindings", []),
+                                                       location(key), reason)
+                errors.extend(problems)
+                if not problems:
+                    for note in item["diffExplanations"]:
+                        identity = note.get("id")
+                        if not isinstance(identity, str) or not identity.strip() or identity in note_ids:
+                            errors.append(f"{location(key)} 差异说明编号缺失或重复：{identity}")
+                        else:
+                            note_ids.add(identity)
         except (OSError, ValueError, RuntimeError, KeyError, EOFError, zlib.error) as exc:
             errors.append(f"{location(key)}：{exc}")
     for key in sorted(included - seen):

@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from .viewer_theme import COLORS as C, Toolbar, theme
+from .viewer_theme import COLORS as C, Toolbar, theme, file_change_icons
 from .review_page import ReviewPage
 from .review_navigation import file_neighbors, scope_text
 
@@ -113,6 +113,7 @@ class ReportViewer(tk.Tk):
     def __init__(self, report_root):
         super().__init__()
         self.look = theme(self)
+        self.change_icons = file_change_icons(self, self.look)
         self.report_root = Path(report_root)
         self.report = read_json(self.report_root / "data" / "report.json")
         self.title(f"Code Review · {self.report['reportId']}")
@@ -403,6 +404,7 @@ class ReportViewer(tk.Tk):
             parent,
             "end",
             text=display,
+            image=self.change_icons.get(fact["changeType"], ""),
             values=(
                 explanation.get("summary", ""),
                 CHANGE_LABELS.get(fact.get("changeType"), fact.get("changeType", "未知")),
@@ -494,6 +496,8 @@ class ReportViewer(tk.Tk):
                 depth += 1
                 parent = tree.parent(parent)
             available = max(60, path_width - self.look.px(18 * depth + 8))
+            if tree.item(item, "image"):
+                available -= self.look.px(18)
             tree.item(item, text=ellipsize(self.display_names[(tree, item)], default_font, available))
             values = list(tree.item(item, "values"))
             values[0] = ellipsize(self.explanations[file_id].get("summary", ""), default_font, summary_width)
@@ -674,7 +678,8 @@ class ReportViewer(tk.Tk):
         }
         fields = dict(file_path=path, comparison=self._comparison(key, current),
                       stale=not current and key in self.drift, details=self._details(key),
-                      alignment=alignment, file_id=key, source_paths=absolute_paths)
+                      alignment=alignment, file_id=key, source_paths=absolute_paths,
+                      explanation=None if current else self.explanations[key])
         if window is None:
             title = "当前最新差异" if current else "当轮快照差异"
             window = DiffWindow(self, title, before, after, context=context, current_mode=current,

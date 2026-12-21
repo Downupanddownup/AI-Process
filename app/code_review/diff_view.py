@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 
 from .viewer_theme import COLORS as C, Toolbar, theme
 
+from .diff_explanation_view import DiffExplanationView
 from .diff_engine import difference_blocks, prepare_alignment
 from .feedback_dialog import open_feedback
 from .review_feedback import CodeReference
@@ -52,7 +53,7 @@ def source_selection(text, rows, side):
 class DiffWindow(tk.Toplevel):
     def __init__(self, parent, title, before, after, file_path="", comparison="", stale=False, details="", alignment=None,
                  file_id=None, context=None, current_mode=False, navigate=None, review=None,
-                 report_root=None, report_id=None, source_paths=None):
+                 report_root=None, report_id=None, source_paths=None, explanation=None):
         super().__init__(parent)
         self.caption = title
         self.context = context
@@ -90,13 +91,16 @@ class DiffWindow(tk.Toplevel):
         self.right = self._text(body, "修改后", after=True)
         self.left.pack(side="left", fill="both", expand=True, padx=(0, m["border"]))
         self.right.pack(side="left", fill="both", expand=True)
+        self.explanation_view = DiffExplanationView(
+            self, toolbar, self.left.text, self.right.text,
+            lambda index: self.jump(index - self.current), report_root, report_id)
         self._connect_scrolling()
         for text in (self.left.text, self.right.text):
             text.bind("<MouseWheel>", self._wheel)
             text.bind("<Button-3>", lambda event, target=text: self._quote_popup(event, target))
             for sequence in ("<Up>", "<Down>", "<Prior>", "<Next>"):
                 text.bind(sequence, self._key_scroll)
-        self.display_file(before, after, file_path, comparison, stale, details, alignment, file_id, source_paths)
+        self.display_file(before, after, file_path, comparison, stale, details, alignment, file_id, source_paths, explanation)
 
     def set_navigation(self, previous, following, position, reviewed):
         self.previous_button.configure(state="normal" if previous and not self.loading else "disabled")
@@ -106,7 +110,7 @@ class DiffWindow(tk.Toplevel):
                                      text="撤销已审" if reviewed else "标记当轮已审",
                                      state="disabled" if self.loading else "normal")
 
-    def display_file(self, before, after, file_path, comparison, stale, details, alignment, file_id, source_paths=None):
+    def display_file(self, before, after, file_path, comparison, stale, details, alignment, file_id, source_paths=None, explanation=None):
         alignment = alignment or prepare_alignment(before, after)
         self.source_paths = source_paths or {"before": file_path, "after": file_path}
         self.rows = self._plain_rows(before, after) if alignment["downgraded"] else alignment["rows"]
@@ -124,6 +128,10 @@ class DiffWindow(tk.Toplevel):
             self.warning.pack(side="right", fill="x", before=self.identity)
         else:
             self.warning.pack_forget()
+        item = {} if self.current_mode else (explanation or {})
+        if not self.explanation_view.load(item, self.rows, self.blocks, file_path):
+            details += "\n差异位置无法核对，已停用跳转。\n" + "\n".join(
+                f"{n['id']} {n['text']}" for n in item["diffExplanations"])
         self.page.set_text(details)
         self.page.canvas.yview_moveto(0)
         label = "无文本差异"
@@ -197,6 +205,7 @@ class DiffWindow(tk.Toplevel):
 
     def _yview_changed(self, source, other, scrollbar, first, last):
         scrollbar.set(first, last)
+        self.explanation_view.schedule()
         if abs(other.yview()[0] - float(first)) > 0.0001:
             other.yview_moveto(first)
 
@@ -242,4 +251,4 @@ class DiffWindow(tk.Toplevel):
             for line in range(start + 1, end + 1):
                 text.tag_add("active_block", f"{line}.0", f"{line}.8")
             text.yview(f"{max(1, start - 2)}.0")
-        self.position.configure(text=f"第 {self.current + 1}/{len(self.blocks)} 块 · {len(self.diff_rows)} 个非相同对齐行")
+        self.position.configure(text=f"差异点 {self.current + 1}/{len(self.blocks)} · {len(self.diff_rows)} 个非相同对齐行")

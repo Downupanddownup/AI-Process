@@ -64,3 +64,20 @@ qualityFindings 每项包含 id、changeId、basis、consequence、status，建�
 ```
 
 样例只演示格式。建议必须有本次代码依据，没有可靠问题时将 qualityFindings 填为 []。
+
+## 快照差异说明
+
+prepare 返回 diffPoints 路径。diff_points.json 按 files.F1.points 等列出本批次差异点。before、after 为两侧源码闭区间，缺失为 null。reason 解释无点原因。清单只读，不改 batch、事实或范围。
+
+fileExplanations 项下可选 diffExplanations 数组。每项必填 primaryPointId、非空 text，可选 relatedPointIds、findingIds。只引用本批本文件可用点，关联点不重复、不含主点；建议编号必须唯一且属于同一文件。仅 ai、mixed 可挂说明。新增、整文件删除和无点文件不填或填空数组。
+
+示例（假定 F1 有对应位置）：
+
+~~~json
+"diffExplanations": [
+  {"primaryPointId":"F1-D02","relatedPointIds":["F1-D03"],"text":"上限和退出判断共同避免无限重试。"},
+  {"primaryPointId":"F1-D04","text":"删除旧检查后，需核实入口是否仍受保护。"}
+]
+~~~
+
+成品由工具生成说明编号和快照范围。独立 build-report 使用真实 changeId 和文件内 D02 形式，不能混用组合命令短号。

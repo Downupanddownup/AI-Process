@@ -9,6 +9,8 @@ import tempfile
 import uuid
 
 from .detect_vcs import detection_result, open_working_copy
+from .diff_points import enumerate_diff_points, POINT_RULE_VERSION
+from .diff_explanation_validation import expand_point_references
 from .models import ORIGINS, facts_fingerprint, read_json, write_json_atomic
 from .report_builder import build_report, fact_record
 from .snapshot_store import decode_text, SnapshotError
@@ -60,7 +62,7 @@ def prepare(project, vcs=None):
 def _prepare_files(adapter, work):
     statuses = adapter.statuses()
     batch = uuid.uuid4().hex
-    records, index = [], []
+    records, index, catalog = [], [], {}
     draft = {"batch": batch, "taskSummary": "", "fileExplanations": [],
              "businessGroups": [], "qualityFindings": []}
     with (work / "changes.diff").open("w", encoding="utf-8", newline="") as output:
@@ -75,14 +77,19 @@ def _prepare_files(adapter, work):
                 path = f"{fact.oldPath} -> {fact.newPath}"
             index.append([key, fact.status, path])
             draft["fileExplanations"].append({"changeId": key, "origin": "", "summary": "", "functions": []})
+            points, reason = enumerate_diff_points(fact.to_dict(), before, after, with_source=True, prefix=key+"-")
+            catalog[key] = {"changeId": fact.changeId, "path": path, "baseSha256": fact.baseSha256,
+                            "currentSha256": fact.currentSha256, "points": points, "reason": reason}
             _write_diff(output, key, fact, before, after)
     facts = fact_record(adapter, records)
     write_json_atomic(work / "facts.json", dict(facts, batch=batch))
     write_json_atomic(work / "analysis.json", draft)
-    return {"work": str(work), "vcs": adapter.vcs, "root": str(adapter.root), "files": index}
+    write_json_atomic(work / "diff_points.json", {"batch": batch, "factsFingerprint": facts["factsFingerprint"],
+                      "pointRuleVersion": POINT_RULE_VERSION, "files": catalog})
+    return {"diffPoints": str(work / "diff_points.json"), "work": str(work), "vcs": adapter.vcs, "root": str(adapter.root), "files": index}
 
 
-def _expand(draft, facts):
+def _expand(draft, facts, catalog=None):
     if draft.pop("batch", None) != facts["batch"] or facts_fingerprint(facts["changes"]) != facts["factsFingerprint"]:
         raise ValueError("分析批次或采集清单不匹配，请检查工作目录")
     refs = {f"F{i}": item for i, item in enumerate(facts["changes"], 1)}
@@ -108,6 +115,16 @@ def _expand(draft, facts):
         if key in seen:
             errors.append(f"重复文件 {key}")
         seen.add(key)
+        if item.get("diffExplanations", []) != [] and key in refs:
+            entry = (catalog or {}).get("files", {}).get(key)
+            if (not entry or catalog.get("batch") != facts["batch"]
+                    or catalog.get("factsFingerprint") != facts["factsFingerprint"]
+                    or catalog.get("pointRuleVersion") != POINT_RULE_VERSION
+                    or any(entry.get(k) != refs[key][k] for k in ("changeId", "baseSha256", "currentSha256"))
+                    or any(not point.startswith(key+"-") for point in entry["points"])):
+                errors.append(f"{key} 差异点清单不匹配，请找回配套目录或重新 prepare")
+            else:
+                errors.extend(expand_point_references(item, entry, key, draft["qualityFindings"]))
         item["changeId"] = resolve(key)
         required(item, key, "summary")
         if item.get("origin") not in ORIGINS:
@@ -130,6 +147,9 @@ def _expand(draft, facts):
         ids = set()
         for item in draft[section]:
             label = item.get("id")
+            if not isinstance(label, str):
+                errors.append(f"{section} id 应为字符串")
+                continue
             if label in ids:
                 errors.append(f"{section} 重复编号 {label}")
             ids.add(label)
@@ -172,7 +192,8 @@ def _expand(draft, facts):
 def deliver(work, theme):
     work = Path(work)
     facts = read_json(work / "facts.json")
-    analysis = _expand(read_json(work / "analysis.json"), facts)
+    catalog = work / "diff_points.json"
+    analysis = _expand(read_json(work / "analysis.json"), facts, read_json(catalog) if catalog.exists() else None)
     result = build_report(facts["projectPath"], theme, facts["vcs"], analysis, prepared=facts)
     origins = {i["changeId"]: i["origin"] for i in analysis["fileExplanations"]}
     result["counts"] = dict(Counter(origins.values()))

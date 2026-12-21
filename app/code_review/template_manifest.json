@@ -4,6 +4,8 @@
     "models.py",
     "detect_vcs.py",
     "diff_engine.py",
+    "diff_points.py",
+    "diff_explanation_view.py",
     "snapshot_store.py",
     "review_state.py",
     "refresh_service.py",
