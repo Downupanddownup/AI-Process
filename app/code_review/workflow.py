@@ -117,10 +117,15 @@ def _expand(draft, facts):
         if not isinstance(item.get("functions"), list):
             errors.append(f"{key} 缺少 functions 数组")
         else:
-            for function in item["functions"]:
-                required(function, key, "name", "summary")
+            for index, function in enumerate(item["functions"]):
+                field = f"{key} functions[{index}]"
+                if not isinstance(function, dict):
+                    errors.append(f'{field} 应为对象，例如 {{"name":"retry","summary":"限制重试次数"}}')
+                    continue
+                required(function, field, "name", "summary")
     for key in sorted(refs.keys() - seen):
         errors.append(f"漏填 {key}")
+    complete_group_ids = True
     for section in ("businessGroups", "qualityFindings"):
         ids = set()
         for item in draft[section]:
@@ -131,17 +136,33 @@ def _expand(draft, facts):
             if section == "businessGroups":
                 required(item, section, "id", "title")
                 keys = item.get("fileIds", [])
-                if not isinstance(keys, list) or not keys or len(keys) != len(set(keys)):
-                    errors.append(f"{label} 文件清单为空、重复或格式有误")
+                if not isinstance(keys, list) or not keys:
+                    errors.append(f"{label} fileIds 应为非空数组")
+                    complete_group_ids = False
                     continue
-                grouped.update(keys)
-                item["fileIds"] = [resolve(k) for k in keys]
+                unique = set()
+                resolved = []
+                for index, key in enumerate(keys):
+                    field = f"{label} fileIds[{index}]"
+                    if not isinstance(key, str) or not key.strip():
+                        errors.append(f'{field} 应直接填写短编号字符串，例如 "F1"')
+                        complete_group_ids = False
+                        continue
+                    if key in unique:
+                        errors.append(f"{field} 重复编号 {key}")
+                        continue
+                    unique.add(key)
+                    resolved.append(resolve(key))
+                grouped.update(unique)
+                item["fileIds"] = resolved
             else:
                 required(item, section, "id", "basis", "consequence")
                 if item.get("status") not in ("inference", "verified") or item.get("changeId") not in included:
                     errors.append(f"{label} 建议状态或归属有误")
                 item["changeId"] = resolve(item.get("changeId"))
-    for key in sorted(included ^ grouped):
+    # 无法解析全部编号时，不能据此断言某个文件漏分组。
+    mismatches = included ^ grouped if complete_group_ids else grouped - included
+    for key in sorted(mismatches):
         errors.append(f"{key} 纳入范围与业务分组不一致")
     if errors:
         raise ValueError("；".join(errors))

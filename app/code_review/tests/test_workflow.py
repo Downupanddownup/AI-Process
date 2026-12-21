@@ -41,6 +41,34 @@ class WorkflowTests(unittest.TestCase):
         write_json_atomic(self.path, draft)
         return draft
 
+    def test_nested_format_errors_are_reported_together_and_draft_can_be_retried(self):
+        draft = self.draft()
+        file = draft["fileExplanations"][0]
+        group = draft["businessGroups"][0]
+        file["functions"] = ["retry"]
+        group.update(id="G1", fileIds=[{"id": "F1"}])
+        write_json_atomic(self.path, draft)
+        original = self.path.read_bytes()
+
+        with self.assertRaises(ValueError) as failure:
+            deliver(self.work, self.theme)
+        messages = str(failure.exception).split("；")
+        self.assertEqual(len(messages), 2)
+        self.assertIn("F1 functions[0]", messages[0])
+        self.assertIn("name", messages[0])
+        self.assertIn("summary", messages[0])
+        self.assertIn("G1 fileIds[0]", messages[1])
+        self.assertIn('"F1"', messages[1])
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertFalse(self.theme.exists())
+
+        file["functions"] = [{"name": "greet", "summary": "增加审计"}]
+        group["fileIds"] = ["F1"]
+        write_json_atomic(self.path, draft)
+        result = deliver(self.work, self.theme)
+        self.assertTrue(result["validation"]["valid"])
+        self.assertEqual(result["counts"], {"ai": 1})
+
     def test_snapshot_coverage_and_identity(self):
         self.draft()
         root = Path(deliver(self.work, self.theme)["reportRoot"])
