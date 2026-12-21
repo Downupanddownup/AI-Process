@@ -97,6 +97,9 @@ class ExplanationTests(unittest.TestCase):
         parent.update()
         self.assertEqual(view.index, 0)
         self.assertIsNotNone(view.popup)
+        buttons = [action.cget("text") for child in view.popup.winfo_children()
+                   for action in child.winfo_children() if action.winfo_class() in ("Button", "TButton")]
+        self.assertCountEqual(buttons, ["×", "引用整条说明"])
         with patch("app.code_review.diff_explanation_view.open_feedback") as feedback:
             for child in view.popup.winfo_children():
                 for action in child.winfo_children():
@@ -126,6 +129,76 @@ class ExplanationTests(unittest.TestCase):
         parent.update()
         self.assertFalse(view.canvas.winfo_ismapped())
         self.assertIsNone(view.popup)
+
+    def test_overview_links_and_bubble_tracking(self):
+        root, data = self.report()
+        a, b = [snapshot_text(root, data["snapshots"][0], side) for side in ("before", "after")]
+        parent = tk.Tk()
+        parent.withdraw()
+        self.addCleanup(parent.destroy)
+        item = data["analysis"]["fileExplanations"][0]
+        item["diffExplanations"][1]["text"] = "长说明" * 350
+        win = DiffWindow(parent, "test", a, b, "app.py", details="总览", explanation=item)
+        win.attributes("-alpha", 0)
+        win.geometry("1050x720")
+        parent.update()
+        view = win.explanation_view
+        page = win.page
+        win.display_file(a, b, "app.py", "", False, "总览\n" * 45, None, "app", explanation=item)
+        parent.update()
+        self.assertEqual(page.canvas.yview()[0], 0)
+        self.assertTrue(page.bar.winfo_ismapped())
+        self.assertEqual(page.notes.get("1.0", "end").count("设定上限"), 1)
+        for start, (_, key) in view.links.items():
+            x, y, _, _ = page.notes.bbox(start)
+            for event in ("<Motion>", "<Button-1>", "<ButtonRelease-1>"):
+                page.notes.event_generate(event, x=x+2, y=y+2)
+            parent.update()
+            self.assertEqual(win.current, view.positions[key])
+            self.assertIsNone(view.popup)
+            self.assertAlmostEqual(page.canvas.yview()[1], 1.0, places=2)
+        view.show(1, "D04")
+        parent.update()
+        self.assertTrue(view.body.winfo_ismapped())
+        self.assertLess(view.body.yview()[1], 1)
+        view.body.yview_scroll(3, "units")
+        self.assertGreater(view.body.yview()[0], 0)
+        page.toggle()
+        parent.update()
+        win.jump(1-win.current)
+        view.show(0, "D02")
+        parent.update()
+        self.assertIsInstance(view.popup, tk.Frame)
+        self.assertLess(view.popup.winfo_height(), view.canvas.winfo_height())
+        start_y = view.popup.winfo_y()
+        win.left.text.yview_scroll(-7, "units")
+        parent.update()
+        self.assertGreater(view.popup.winfo_y(), start_y)
+        win.jump(1)
+        self.assertIsNone(view.popup)
+        parent.update()
+        before = win.left.text.yview()
+        view.show(0, "D03")
+        parent.update()
+        self.assertEqual(before, win.left.text.yview())
+        self.assertEqual(win.current, 2)
+        self.assertEqual(view.anchor_key, "D03")
+        win.geometry("900x620")
+        parent.update()
+        self.assertTrue(view.popup.winfo_ismapped())
+        win.left.text.yview_moveto(0)
+        parent.update()
+        self.assertIsNone(view.popup)
+        win.jump(0)
+        parent.update()
+        self.assertIsNone(view.popup)
+        view.show(0, "D03")
+        parent.update()
+        view.show(0, "D03")
+        self.assertIsNone(view.popup)
+        page.toggle()
+        parent.update()
+        self.assertEqual(page.canvas.yview()[0], 0)
 
     def test_icons_and_finding_coexist(self):
         (self.repo / "src/staged.py").unlink()

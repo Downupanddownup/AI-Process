@@ -677,7 +677,8 @@ class ReportViewer(tk.Tk):
             for side, relative in source_paths.items()
         }
         fields = dict(file_path=path, comparison=self._comparison(key, current),
-                      stale=not current and key in self.drift, details=self._details(key),
+                      stale=not current and key in self.drift, details=self._details(key, include_findings=False),
+                      findings_text=self._finding_details(key),
                       alignment=alignment, file_id=key, source_paths=absolute_paths,
                       explanation=None if current else self.explanations[key])
         if window is None:
@@ -761,7 +762,7 @@ class ReportViewer(tk.Tk):
     def _loading_status(self):
         self.loading.set(f"正在读取最新差异（{len(self.pending)}）…" if self.pending else "")
 
-    def _details(self, file_id):
+    def _details(self, file_id, include_findings=True):
         explanation = self.explanations[file_id]
         lines = [
             explanation.get("summary", ""),
@@ -774,9 +775,13 @@ class ReportViewer(tk.Tk):
         ]
         for function in explanation.get("functions", []):
             lines.append(f"• {function.get('name', '')}：{function.get('summary', '')}")
+        return "\n".join(lines) + (self._finding_details(file_id) if include_findings else "")
+
+    def _finding_details(self, file_id):
         findings = self.findings_by_file.get(file_id, [])
+        lines = []
         if findings:
-            lines.extend(["", "质量建议："])
+            lines.extend(["", "", "质量建议："])
             for finding in findings:
                 status = "已验证问题" if finding.get("status") == "verified" else "待验证风险"
                 lines.extend([

@@ -33,10 +33,14 @@ class ReviewPage(tk.Frame):
         if not title:
             self.toggle()
 
-    def set_text(self, content):
+    def set_text(self, content, append_section=None, footer=""):
         self.notes.configure(state="normal")
         self.notes.delete("1.0", "end")
         self.notes.insert("1.0", content)
+        if append_section:
+            append_section(self.notes)
+        if footer:
+            self.notes.insert("end", footer, ())
         self.notes.configure(state="disabled")
         self._layout()
 

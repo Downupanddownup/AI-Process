@@ -35,7 +35,7 @@ class ReportBuilderTests(unittest.TestCase):
         report = read_json(root / "data" / "report.json")
         snapshot = report["snapshots"][0]
         self.assertIn("audit", snapshot_text(root, snapshot, "after"))
-        self.assertEqual("1.7.0", report["viewerVersion"])
+        self.assertEqual("1.8.1", report["viewerVersion"])
         self.assertTrue((root / "viewer" / "vcs" / "svn.py").exists())
         for module in ("review_feedback.py", "feedback_dialog.py", "source_editor.py",
                        "diff_points.py", "diff_explanation_view.py"):
