@@ -112,6 +112,11 @@ class HoverTooltip:
 class ReportViewer(tk.Tk):
     def __init__(self, report_root):
         super().__init__()
+        if self.tk.call("tk", "windowingsystem") == "win32":
+            try:
+                self.iconbitmap(default=str(Path(__file__).with_name("review.ico")))
+            except tk.TclError:
+                pass  # A missing icon must not prevent reviewing the snapshot.
         self.look = theme(self)
         self.change_icons = file_change_icons(self, self.look)
         self.report_root = Path(report_root)

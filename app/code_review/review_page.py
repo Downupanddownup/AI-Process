@@ -5,6 +5,10 @@ from tkinter import ttk
 from .viewer_theme import COLORS, theme
 
 
+def text_height(text):
+    return int(text.tk.call(text, "count", "-update", "-ypixels", "1.0", "end"))
+
+
 class ReviewPage(tk.Frame):
     def __init__(self, parent, toolbar, title, content=""):
         super().__init__(parent)
@@ -63,9 +67,10 @@ class ReviewPage(tk.Frame):
         self.canvas.itemconfigure(self.header, width=width)
         top = 0
         if self.expanded and self.notes.winfo_width() > 20:
-            lines = self.notes.count("1.0", "end-1c", "displaylines")
-            self.notes.configure(height=1 + (lines or (0,))[0])
-            top = self.notes.winfo_reqheight()
+            # Include paragraph spacing and wrapped lines in the scrollable header.
+            pixels = text_height(self.notes)
+            top = pixels + 2 * int(self.notes.cget("pady"))
+            self.canvas.itemconfigure(self.header, height=top)
         room = max(min(height, self.min_body), height - top)
         self.canvas.coords(self.main, 0, top)
         self.canvas.itemconfigure(self.main, width=width, height=room)

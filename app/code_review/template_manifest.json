@@ -10,6 +10,7 @@
     "review_state.py",
     "refresh_service.py",
     "viewer_main.py",
+    "review.ico",
     "report_view.py",
     "diff_view.py",
     "refresh_controller.py",

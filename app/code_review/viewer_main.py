@@ -12,9 +12,19 @@ def enable_system_dpi():
             user32.SetProcessDPIAware()
 
 
+def set_app_identity():
+    if sys.platform == "win32":
+        import ctypes
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AIProcess.CodeReview.Viewer")
+        except (AttributeError, OSError):
+            pass  # Window grouping is optional.
+
+
 def main():
     report_root = Path(__file__).resolve().parent.parent
     try:
+        set_app_identity()
         enable_system_dpi()
         from .report_view import ReportViewer
         window = ReportViewer(report_root)

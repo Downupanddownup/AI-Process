@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from app.code_review.diff_explanation_view import append_note, draw_marker
+from app.code_review.viewer_theme import theme
 from app.code_review.diff_points import enumerate_diff_points
 from app.code_review.diff_view import DiffWindow
 from app.code_review.models import read_json, write_json_atomic
@@ -66,6 +68,36 @@ class ExplanationTests(unittest.TestCase):
         with self.assertRaisesRegex(ReportBuildError, "D99"):
             build_report(self.repo, self.theme, "git", data["analysis"])
 
+    def test_optional_labels_and_marker_targets(self):
+        parent = tk.Tk()
+        self.addCleanup(parent.destroy)
+        parent.attributes("-alpha", 0)
+        look = theme(parent)
+        text = tk.Text(parent, width=5, wrap="char")
+        text.pack()
+        for raw, expected in [
+            ("改了什么　旧值\n为什么改　原因", ["改了什么", "为什么改"]),
+            ("改了什么: A\n为什么改：B", ["改了什么", "为什么改"]),
+            ("旧的一段为什么改 原因\n为什么改 说明", ["为什么改"]),
+            ("改了什么样的代码\n没有固定标题", []),
+        ]:
+            text.delete("1.0", "end")
+            append_note(text, raw, look)
+            parent.update()
+            ranges = iter(text.tag_ranges("note_label"))
+            self.assertEqual([text.get(a, b) for a, b in zip(ranges, ranges)], expected)
+            self.assertEqual(text.get("1.0", "end-1c"), raw)
+        canvas = tk.Canvas(parent, width=60, height=60)
+        canvas.pack()
+        parent.update()
+        for primary, count in [(True, 1), (False, 1), (True, 2)]:
+            canvas.delete("all")
+            draw_marker(canvas, 30, 30, 12, primary, count, False, ("line1", "marker"), look)
+            canvas.event_generate("<Motion>", x=25, y=25)
+            self.assertIn("marker", canvas.gettags("current"))
+            if count > 1:
+                self.assertEqual(canvas.itemcget(canvas.find_all()[-1], "text"), "2")
+
     def test_snapshot_navigation_and_quote(self):
         explanation = "改了什么　设定上限，再判断退出。\n为什么改　持续失败时任务需要退出。"
         self.notes[0]["text"] = explanation
@@ -114,6 +146,11 @@ class ExplanationTests(unittest.TestCase):
         self.assertIn(explanation, win.page.notes.get("1.0", "end"))
         self.assertEqual(explanation, body.get("1.0", "end-1c"))
         self.assertIn(explanation, ref.header())
+        for widget in (win.page.notes, body):
+            self.assertEqual(len(widget.tag_ranges("note_label")), 4)
+            self.assertTrue(widget.tag_ranges("reason_gap"))
+        self.assertEqual((root / "viewer/review.ico").read_bytes(),
+                         (Path(__file__).parents[1] / "review.ico").read_bytes())
         body.tag_add("sel", "1.5", "1.9")
         with patch("tkinter.Menu.tk_popup", autospec=True) as menu, \
                 patch("app.code_review.diff_explanation_view.open_feedback") as feedback:

@@ -1,12 +1,65 @@
 """Snapshot-only navigation, markers and quotations for diff explanations."""
+import re
 import tkinter as tk
 from tkinter import ttk
 from collections import defaultdict
 
 from .diff_points import block_ranges, POINT_RULE_VERSION
 from .feedback_dialog import open_feedback
+from .review_page import text_height
 from .review_feedback import DiffExplanationReference
 from .viewer_theme import COLORS as C, theme
+
+
+NOTE_LABEL = re.compile(r"^(改了什么|为什么改)(?=[ 　:：])")
+
+
+def append_note(text, value, look):
+    """Style only explicit line starts. Keep the model's text intact for quotes."""
+    text.tag_configure("note_label", font=look.bold, foreground=C["accent"])
+    text.tag_configure("reason_gap", spacing1=look.px(5))
+    text.tag_raise("sel")
+    start = int(text.index("end-1c").split(".")[0])
+    text.insert("end", value, ())
+    for line, raw in enumerate(value.split("\n"), start):
+        match = NOTE_LABEL.match(raw)
+        if not match:
+            continue
+        end = f"{line}.{len(match[0])}"
+        text.tag_add("note_label", f"{line}.0", end)
+        if line > start and match[0] == "为什么改":
+            text.tag_add("reason_gap", f"{line}.0", end)
+
+
+def draw_marker(canvas, x, y, radius, primary, count, active, tags, look):
+    ink = C["block"] if active else C["accent"] if primary else C["muted"]
+    # A filled hit area keeps the hollow glyph clickable, including its centre.
+    canvas.create_rectangle(x-radius, y-radius, x+radius, y+radius,
+                            fill=C["surface"], outline="", tags=tags)
+    r = max(5, min(radius-1, look.px(8)))
+    stroke = max(1, look.px(1.4))
+    if primary or count > 1 or active:
+        w = max(r, (look.small.measure(str(count))+4)//2) if count > 1 else r
+        h = r if count > 1 or not primary else round(.78*r)
+        c = round(r*.45)
+        canvas.create_polygon(x-w+c, y-h, x+w-c, y-h, x+w, y-h, x+w, y-h+c,
+                              x+w, y+h-c, x+w, y+h, x+w-c, y+h, x-w+c, y+h,
+                              x-w, y+h, x-w, y+h-c, x-w, y-h+c, x-w, y-h,
+                              smooth=True, fill="#493F2E" if active else C["surface"],
+                              outline=ink if primary or count > 1 else "", width=stroke, tags=tags)
+    if count > 1:
+        canvas.create_text(x, y, text=str(count), fill=ink, font=look.small, tags=tags)
+    elif primary:
+        canvas.create_line(x-r*.55, y+h, x-r*.55, y+r*1.18, x, y+h,
+                           fill=ink, width=stroke, joinstyle="round", tags=tags)
+        for dx in (-.46*r, 0, .46*r):
+            d = max(1, r*.105)
+            canvas.create_oval(x+dx-d, y-d, x+dx+d, y+d, fill=ink, outline="", tags=tags)
+    else:
+        a = r*.62
+        canvas.create_line(x-a, y+a, x+a, y-a, fill=ink, width=stroke, capstyle="round", tags=tags)
+        canvas.create_line(x-a*.6, y-a, x+a, y-a, x+a, y+a*.6,
+                           fill=ink, width=stroke, capstyle="round", tags=tags)
 
 
 def point_location(point, ranges):
@@ -92,7 +145,8 @@ class DiffExplanationView:
                 text.insert("end", point_location(key, self.ranges), "point_link")
             if note.get("findingIds"):
                 text.insert("end", "    质量建议 " + "、".join(note["findingIds"]), ())
-            text.insert("end", "\n" + note["text"], ())
+            text.insert("end", "\n", ())
+            append_note(text, note["text"], self.look)
 
     def follow_overview_link(self, event):
         text = event.widget
@@ -128,14 +182,11 @@ class DiffExplanationView:
             x = self.canvas.winfo_width()//2
             primary = any(self.notes[i]["primaryPointId"] == key for i, key in entries)
             tags = (f"line{line}", "marker")
-            color = C["accent"] if primary else C["muted"]
             radius = max(5, info[3]//2-1)
-            if self.popup is not None and line == self.point_lines[self.anchor_key]:
+            active = self.popup is not None and line == self.point_lines[self.anchor_key]
+            if active:
                 anchor = (x, y, radius)
-                color = C["block"]
-            self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius, fill=color, outline="", tags=tags)
-            label = str(len(entries)) if len(entries)>1 else ("…" if primary else "↗")
-            self.canvas.create_text(x, y, text=label, fill=C["window"], font=self.look.small, tags=tags)
+            draw_marker(self.canvas, x, y, radius, primary, len(entries), active, tags, self.look)
 
         if self.popup is not None:
             if anchor:
@@ -170,8 +221,9 @@ class DiffExplanationView:
         if event.width < self.look.px(60) or self.text_width == event.width:
             return
         self.text_width = event.width
-        lines = self.body.count("1.0", "end-1c", "displaylines")
-        self.body.configure(height=min(12, 1 + (lines or (0,))[0]))
+        pixels = text_height(self.body)
+        unit = self.look.ui.metrics("linespace")
+        self.body.configure(height=min(12, (pixels + unit - 1) // unit))
         self.schedule()
 
     def click_marker(self, event):
@@ -226,7 +278,7 @@ class DiffExplanationView:
         body.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         body.pack(fill="both", expand=True)
-        body.insert("1.0", note["text"])
+        append_note(body, note["text"], self.look)
         body.configure(state="disabled")
         if note.get("findingIds"):
             tk.Label(actions, text="质量建议 " + "、".join(note["findingIds"]),
