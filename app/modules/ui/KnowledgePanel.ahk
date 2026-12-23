@@ -116,7 +116,7 @@ CreateKnowledgePanel() {
     ; 页签只负责选择场景，预览与公共控件均使用主窗口坐标。
     KnowledgeSceneTab.UseTab()
     KnowledgePreview := KnowledgeGui.AddEdit("x464 y186 w292 h226 +ReadOnly +VScroll", "")
-    KnowledgeReferenceLabel := KnowledgeGui.AddText("x460 y404 w300 h20 cGray", "参考文档（双击打开）")
+    KnowledgeReferenceLabel := KnowledgeGui.AddText("x460 y404 w300 h20 cGray", "正文引用的细则（双击打开）")
     KnowledgeReferenceList := KnowledgeGui.AddListView("x460 y426 w300 h80 -Multi", ["名称", "用途"])
     ApplyDialogListStyle(KnowledgeReferenceList)
     DisableListHeaderSort(KnowledgeReferenceList)
@@ -352,13 +352,15 @@ UpdateKnowledgePreview() {
     }
     item := KnowledgeVisibleItems[row]
     try {
+        usedReferences := []
         hasMaintenance := item.HasMaintenance
         if (KnowledgeScene = "maintenance" && !hasMaintenance) {
             previewBody := "该条目暂无维护内容"
         } else {
-            previewBody := KnowledgeScene = "maintenance"
-                ? KnowledgeRepository.RenderMaintenance(item.Key)
-                : KnowledgeRepository.RenderBody(item.Key)
+            rawBody := KnowledgeScene = "maintenance"
+                ? KnowledgeRepository.ReadMaintenance(item.Key)
+                : KnowledgeRepository.ReadBody(item.Key)
+            previewBody := KnowledgeRepository.RenderText(item.Key, rawBody, usedReferences)
         }
         KnowledgeCurrentKey := item.Key
         KnowledgeCurrentName := item.Name
@@ -366,7 +368,7 @@ UpdateKnowledgePreview() {
         LayoutKnowledgePreview()
         KnowledgePurposeText.Value := item.Purpose
         KnowledgePreview.Value := previewBody
-        RefreshKnowledgeReferences(item.Key)
+        RefreshKnowledgeReferences(usedReferences)
         RefreshKnowledgeSelectionStats(item.Key)
         actionsEnabled := KnowledgeScene = "usage" || hasMaintenance
         KnowledgeCopyBodyButton.Enabled := actionsEnabled
@@ -391,12 +393,12 @@ KnowledgeStatsLine(totals, key, failure) {
         . "，最近 " (data["lastCopiedAt"] != "" ? data["lastCopiedAt"] : "记录期内无复制")
 }
 
-RefreshKnowledgeReferences(key) {
+RefreshKnowledgeReferences(usedReferences) {
     global KnowledgeReferenceList, KnowledgeReferencePaths, KnowledgeReferenceHasBody
     KnowledgeReferenceList.Delete()
     KnowledgeReferencePaths := []
     KnowledgeReferenceHasBody := []
-    for reference in KnowledgeRepository.ListReferences(key) {
+    for reference in usedReferences {
         KnowledgeReferencePaths.Push(reference.Path)
         KnowledgeReferenceHasBody.Push(reference.HasBody && FileExist(reference.Path))
         KnowledgeReferenceList.Add(, reference.Name != "" ? reference.Name : reference.Id, reference.Purpose)

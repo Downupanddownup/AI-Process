@@ -134,7 +134,11 @@ class KnowledgeRepository {
         return this.RenderText(key, this.ReadMaintenance(key))
     }
 
-    static RenderText(key, text) {
+    ; 可选返回当前正文实际用到的细则，顺序与首次出现的位置一致。
+    static RenderText(key, text, usedReferences := unset) {
+        if IsSet(usedReferences) {
+            seen := Map()
+        }
         if (text = "") {
             return ""
         }
@@ -143,7 +147,12 @@ class KnowledgeRepository {
         pos := 1
         while RegExMatch(text, this.RefPattern, &match, pos) {
             out .= SubStr(text, pos, match.Pos - pos)
-            out .= this.ResolveReference(references, key, match[1]).Path
+            ref := this.ResolveReference(references, key, match[1])
+            out .= ref.Path
+            if IsSet(usedReferences) && !seen.Has(ref.Id) {
+                seen[ref.Id] := true
+                usedReferences.Push(ref)
+            }
             pos := match.Pos + match.Len
         }
         out .= SubStr(text, pos)
