@@ -1,218 +1,165 @@
 #Requires AutoHotkey v2.0
 
 class KnowledgeMaintenance {
-    static Create(request) {
-        key := this._Key(request)
-        if DirExist(KnowledgeRepository.DataRoot "\" key) {
-            throw Error("知识 key 已存在：" key)
+    static Execute(operation, request) {
+        key := this.Identifier(request, "key")
+        lock := DllCall("CreateMutexW", "ptr", 0, "int", 1, "str", "Local\AIProcessKnowledgeWrite", "ptr")
+        busy := A_LastError = 183
+        if !lock || busy {
+            if lock
+                DllCall("CloseHandle", "ptr", lock)
+            throw Error("知识库写入忙，请重新核实后再试")
         }
-        files := this._WriteItem(key, request, "enabled")
-        KnowledgeMaintenanceLog.Record("create", [key], "applied")
-        return files
+        try {
+            if operation = "delete"
+                files := this.Delete(key, request)
+            else
+                files := KnowledgeChange.Apply(key, operation, request, ObjBindMethod(this, "Prepare"))
+            return files
+        } finally {
+            DllCall("ReleaseMutex", "ptr", lock)
+            DllCall("CloseHandle", "ptr", lock)
+        }
     }
 
-    static Update(request) {
-        key := this._Key(request)
-        item := this._ExistingItem(key)
-        files := this._WriteItem(key, request, item.Status, item.MergedInto)
-        KnowledgeMaintenanceLog.Record("update", [key], "applied")
-        return files
-    }
-
-    static Merge(request) {
-        sourceKey := this._Required(request, "sourceKey")
-        targetKey := this._Required(request, "targetKey")
-        if sourceKey = targetKey {
-            throw Error("来源与目标不能相同")
-        }
-        source := this._ExistingItem(sourceKey)
-        target := this._ExistingItem(targetKey)
-        if source.Hidden || target.Hidden {
-            throw Error("隐藏样例不能参与合并")
-        }
-        if target.Status != "enabled" {
-            throw Error("合并目标必须处于启用状态")
-        }
-        if !request.Has("target") {
-            throw Error("合并请求缺 target 完整草稿")
-        }
-        targetRequest := request["target"]
-        targetRequest["key"] := targetKey
-        files := this._WriteItem(targetKey, targetRequest, "enabled")
-        sourceRequest := Map(
-            "name", source.Name,
-            "purpose", source.Purpose,
-            "domain", source.Domain,
-            "kind", source.Kind,
-            "body", "本知识已合并至「" targetRequest["name"] "」。目标key：" targetKey "`n目标正文：" KnowledgeRepository.BodyPath(targetKey) "`n"
-        )
-        files.Push(this._WriteItem(sourceKey, sourceRequest, "disabled", targetKey)*)
-        KnowledgeMaintenanceLog.Record("merge", [sourceKey, targetKey], "applied")
-        return files
-    }
-
-    static SetStatus(request) {
-        key := this._Key(request)
-        status := this._Required(request, "status")
-        if (status != "enabled" && status != "disabled") {
-            throw Error("status 只接受 enabled/disabled")
-        }
-        item := this._ExistingItem(key)
-        if item.Hidden {
-            throw Error("隐藏样例不能修改状态")
-        }
-        path := KnowledgeRepository.DataRoot "\" key "\meta.json"
-        this._WriteText(path, this._MetaText(item.Name, item.Purpose, item.Domain, item.Kind, status, item.MergedInto))
-        this._ValidateItem(key)
-        KnowledgeMaintenanceLog.Record("set_status", [key], "applied")
-        return [path]
-    }
-
-    static Delete(request) {
-        key := this._Key(request)
-        item := this._ExistingItem(key)
-        if item.Hidden {
-            throw Error("隐藏样例不能删除")
-        }
-        if item.Status != "disabled" {
-            throw Error("只有已停用知识才能永久删除：" key)
-        }
-        for other in KnowledgeRepository.ListItems() {
-            if other.Key != key && other.MergedInto = key {
-                throw Error("存在指向该目标的合并来源，请先处理：" other.Key)
-            }
-        }
-        path := KnowledgeRepository.DataRoot "\" key
-        DirDelete(path, true)
-        if DirExist(path) {
-            throw Error("知识目录删除失败：" path)
-        }
-        KnowledgeMaintenanceLog.Record("delete", [key], "applied")
-        return [path]
-    }
-
-    static _WriteItem(key, request, status, mergedInto := "") {
-        name := this._Required(request, "name")
-        purpose := this._Required(request, "purpose")
-        domain := this._Required(request, "domain")
-        kind := this._Required(request, "kind")
-        body := this._Required(request, "body")
-        itemDir := KnowledgeRepository.DataRoot "\" key
-        if !DirExist(itemDir) {
-            DirCreate(itemDir)
-        }
-        files := []
-        metaPath := itemDir "\meta.json"
-        bodyPath := itemDir "\body.txt"
-        this._WriteText(metaPath, this._MetaText(name, purpose, domain, kind, status, mergedInto))
-        files.Push(metaPath)
-        this._WriteText(bodyPath, body)
-        files.Push(bodyPath)
-
-        references := request.Has("references") ? request["references"] : []
-        if !(references is Array) {
-            throw Error("references 必须是数组")
-        }
-        keep := Map()
-        for reference in references {
-            id := this._Required(reference, "id")
-            if !RegExMatch(id, "^[A-Za-z0-9_-]+$") {
-                throw Error("细则 id 格式无效：" id)
-            }
-            refName := this._Required(reference, "name")
-            refPurpose := this._Required(reference, "purpose")
-            refBody := this._Required(reference, "body")
-            refDir := KnowledgeRepository.ReferencesPath(key) "\" id
-            if !DirExist(refDir) {
-                DirCreate(refDir)
-            }
-            refMeta := "{ " JsonConfigWriter.Quote("name") ": " JsonConfigWriter.Quote(refName)
-                . ", " JsonConfigWriter.Quote("purpose") ": " JsonConfigWriter.Quote(refPurpose) " }`n"
-            refMetaPath := refDir "\meta.json"
-            refBodyPath := refDir "\body.md"
-            this._WriteText(refMetaPath, refMeta)
-            this._WriteText(refBodyPath, refBody)
-            files.Push(refMetaPath, refBodyPath)
-            keep[id] := true
-        }
-        refRoot := KnowledgeRepository.ReferencesPath(key)
-        if DirExist(refRoot) {
-            Loop Files, refRoot "\*", "D" {
-                if !keep.Has(A_LoopFileName) {
-                    DirDelete(A_LoopFileFullPath, true)
+    ; 返回需发布的相对路径。所有改动只作用于候选目录。
+    static Prepare(dir, operation, request) {
+        switch operation {
+            case "create":
+                this.Fields(request, "key name purpose domain kind body references")
+                meta := Map("status", "enabled")
+                for field in ["name","purpose","domain","kind"]
+                    meta[field] := this.Required(request, field)
+                this.WriteMeta(dir, meta)
+                this.Write(dir "\body.txt", this.Required(request, "body"))
+                refs := request.Get("references", [])
+                if !(refs is Array)
+                    throw Error("references 必须是数组")
+                for ref in refs {
+                    if !(ref is Map)
+                        throw Error("初始细则必须是对象")
+                    this.PrepareReference(dir, "create_reference", ref, true)
                 }
-            }
+                return ""
+            case "update":
+                this.Fields(request, "key scene body")
+                part := "\" KnowledgeRepository.SceneFile(request.Get("scene", "usage"))
+                this.Write(dir part, this.Required(request, "body"))
+                return part
+            case "remove_maintenance":
+                this.Fields(request, "key")
+                if FileExist(dir "\maintenance.txt")
+                    FileDelete(dir "\maintenance.txt")
+                return "\maintenance.txt"
+            case "update_meta", "set_status":
+                meta := JSON.Load(FileRead(dir "\meta.json", "UTF-8"))
+                if operation = "set_status" {
+                    this.Fields(request, "key status")
+                    if KnowledgeItem.FromDir(dir).Hidden
+                        throw Error("隐藏样例不能修改状态")
+                    status := this.Required(request, "status")
+                    if status != "enabled" && status != "disabled"
+                        throw Error("status 只接受 enabled/disabled")
+                    meta["status"] := status
+                } else {
+                    this.Fields(request, "key name purpose domain kind")
+                    if request.Count < 2
+                        throw Error("缺少需要更新的公共字段")
+                    for field in ["name","purpose","domain","kind"] {
+                        if request.Has(field)
+                            meta[field] := this.Required(request, field)
+                    }
+                }
+                this.WriteMeta(dir, meta)
+                return "\meta.json"
+            case "create_reference", "update_reference", "delete_reference":
+                return this.PrepareReference(dir, operation, request)
+            default:
+                throw Error("未知维护操作：" operation)
         }
-        this._ValidateItem(key)
-        return files
     }
 
-    static _ValidateItem(key) {
-        itemDir := KnowledgeRepository.DataRoot "\" key
-        meta := JSON.Load(FileRead(itemDir "\meta.json", "UTF-8"))
-        for field in ["name", "purpose", "domain", "kind", "status"] {
-            if !meta.Has(field) || Trim(String(meta[field])) = "" {
-                throw Error("写后元数据缺字段：" field)
-            }
+    static PrepareReference(dir, operation, request, initial := false) {
+        fields := operation = "delete_reference" ? "id" : "id name purpose body"
+        this.Fields(request, (initial ? "" : "key ") fields)
+        id := this.Identifier(request, "id")
+        part := "\references\" id
+        refDir := dir part
+        if operation = "create_reference" {
+            if FileExist(refDir)
+                throw Error("细则已存在：" id)
+            DirCreate(refDir)
+        } else if !DirExist(refDir) {
+            throw Error("细则不存在：" id)
         }
-        if (meta["status"] != "enabled" && meta["status"] != "disabled") {
-            throw Error("写后状态无效")
+        if operation = "delete_reference" {
+            row := KnowledgeRepository.ReferenceUsage(dir)[id]
+            locations := KnowledgeRepository.UsageLocations(row)
+            if locations != ""
+                throw Error("不能删除仍被引用的细则：" id " / " locations)
+            DirDelete(refDir, true)
+        } else {
+            meta := Map("name", this.Required(request, "name"), "purpose", this.Required(request, "purpose"))
+            this.WriteMeta(refDir, meta)
+            this.Write(refDir "\body.md", this.Required(request, "body"))
         }
-        if Trim(FileRead(itemDir "\body.txt", "UTF-8")) = "" {
-            throw Error("写后正文为空")
-        }
-        body := FileRead(itemDir "\body.txt", "UTF-8")
-        pos := 1
-        while RegExMatch(body, KnowledgeRepository.RefPattern, &match, pos) {
-            refBody := KnowledgeRepository.ReferencesPath(key) "\" match[1] "\body.md"
-            if !FileExist(refBody) || Trim(FileRead(refBody, "UTF-8")) = "" {
-                throw Error("写后引用缺失：" match[1])
-            }
-            pos := match.Pos + match.Len
-        }
+        return part
     }
 
-    static _MetaText(name, purpose, domain, kind, status, mergedInto := "") {
-        text := "{ "
-        text .= JsonConfigWriter.Quote("name") ": " JsonConfigWriter.Quote(name) ", "
-        text .= JsonConfigWriter.Quote("purpose") ": " JsonConfigWriter.Quote(purpose) ", "
-        text .= JsonConfigWriter.Quote("domain") ": " JsonConfigWriter.Quote(domain) ", "
-        text .= JsonConfigWriter.Quote("kind") ": " JsonConfigWriter.Quote(kind) ", "
-        text .= JsonConfigWriter.Quote("status") ": " JsonConfigWriter.Quote(status)
-        if mergedInto != "" {
-            text .= ", " JsonConfigWriter.Quote("mergedInto") ": " JsonConfigWriter.Quote(mergedInto)
-        }
-        return text " }`n"
-    }
-
-    static _WriteText(path, text) {
-        parent := RegExReplace(path, "\\[^\\]+$", "")
-        if !DirExist(parent) {
-            DirCreate(parent)
-        }
-        JsonConfigWriter.WriteAtomic(path, text)
-    }
-
-    static _ExistingItem(key) {
-        itemDir := KnowledgeRepository.DataRoot "\" key
-        if !DirExist(itemDir) {
+    static Delete(key, request) {
+        this.Fields(request, "key")
+        path := KnowledgeRepository.DataRoot "\" key
+        if !DirExist(path)
             throw Error("知识不存在：" key)
+        item := KnowledgeItem.FromDir(path)
+        if item.Hidden || item.Status != "disabled"
+            throw Error("只有已停用的非隐藏知识才能永久删除：" key)
+        for other in KnowledgeRepository.ListItems() {
+            if other.Key != key && other.MergedInto = key
+                throw Error("存在指向该目标的合并来源，请先处理：" other.Key)
         }
-        return KnowledgeItem.FromDir(itemDir)
+        if InStr(FileExist(path), "L") || InStr(FileExist(KnowledgeRepository.DataRoot), "L")
+            throw Error("拒绝删除链接目录")
+        KnowledgeChange.Snapshot(path)
+        DirDelete(path, true)
+        return [path]
     }
 
-    static _Key(request) {
-        key := this._Required(request, "key")
-        if !RegExMatch(key, "^[A-Za-z0-9_-]+$") {
-            throw Error("知识 key 格式无效：" key)
+    static Fields(request, allowed) {
+        for field in request {
+            if !RegExMatch(field, "^[a-z]+$") || !InStr(" " allowed " ", " " field " ", true)
+                throw Error("不支持字段 " field "；正文用 Update(key,scene,body)，公共信息用 UpdateMeta，细则用 CreateReference/UpdateReference/DeleteReference。")
         }
-        return key
     }
 
-    static _Required(request, field) {
-        if !request.Has(field) || Trim(String(request[field])) = "" {
-            throw Error("请求缺必填字段：" field)
+    static Identifier(request, field) {
+        value := this.Required(request, field)
+        if !RegExMatch(value, "^[A-Za-z0-9_-]+\z") || RegExMatch(value, "i)^(CON|PRN|AUX|NUL|COM\d|LPT\d)$")
+            throw Error(field " 格式无效：" value)
+        return value
+    }
+
+    static Required(request, field) {
+        if !request.Has(field) || !(request[field] is String) || Trim(request[field], " `t`r`n") = ""
+            throw Error("请求缺非空文本字段：" field)
+        return request[field]
+    }
+
+    static WriteMeta(dir, meta) {
+        previous := JSON.EscapeUnicode
+        try {
+            JSON.EscapeUnicode := false
+            this.Write(dir "\meta.json", JSON.Dump(meta) "`n")
+        } finally {
+            JSON.EscapeUnicode := previous
         }
-        return String(request[field])
+    }
+
+    static Write(path, text) {
+        file := FileOpen(path, "w", "UTF-8-RAW")
+        file.Write(text)
+        file.Close()
+        if !(FileRead(path, "UTF-8") == text)
+            throw Error("候选文件内容不完整：" path)
     }
 }

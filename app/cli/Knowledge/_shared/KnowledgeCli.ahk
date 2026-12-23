@@ -37,26 +37,27 @@ class KnowledgeCli {
     }
 
     static SummaryTable(items, includeStats := true) {
-        header := "| key | 名称 | 主归属 | 性质 | 状态 | 用途 |"
-        separator := "|---|---|---|---|---|---|"
+        header := "| key | 名称 | 主归属 | 性质 | 状态 | 维护 | 用途 |"
+        separator := "|---|---|---|---|---|---|---|"
         if includeStats {
-            header := "| key | 名称 | 主归属 | 性质 | 状态 | 近30天 | 累计 | 最近复制 | 用途 |"
-            separator := "|---|---|---|---|---|---|---|---|---|"
+            header := "| key | 名称 | 主归属 | 性质 | 状态 | 维护 | 近30天 | 累计 | 最近复制 | 用途 |"
+            separator := "|---|---|---|---|---|---|---|---|---|---|"
         }
         text := header "`n" separator "`n"
         for item in items {
+            maintenance := (item.Has("hasMaintenance") && item["hasMaintenance"]) ? "有" : "—"
             if includeStats {
                 stats := item["stats"]
                 last := stats["lastCopiedAt"] != "" ? stats["lastCopiedAt"] : "—"
                 text .= "| " this.Escape(item["key"]) " | " this.Escape(item["name"])
                     . " | " this.Escape(item["domain"]) " | " this.Escape(item["kind"])
-                    . " | " this.Escape(item["status"]) " | " stats["copiesLast30Days"]
+                    . " | " this.Escape(item["status"]) " | " maintenance " | " stats["copiesLast30Days"]
                     . " | " stats["totalCopies"] " | " this.Escape(last)
                     . " | " this.Escape(item["purpose"]) " |`n"
             } else {
                 text .= "| " this.Escape(item["key"]) " | " this.Escape(item["name"])
                     . " | " this.Escape(item["domain"]) " | " this.Escape(item["kind"])
-                    . " | " this.Escape(item["status"]) " | " this.Escape(item["purpose"]) " |`n"
+                    . " | " this.Escape(item["status"]) " | " maintenance " | " this.Escape(item["purpose"]) " |`n"
             }
         }
         return text

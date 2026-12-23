@@ -1,1 +1,1 @@
-{ "name": "维护 Code Review 流程与工具", "purpose": "当用户要调整报告生成条目、改进生成流程、排查报告故障或改变审阅体验时，帮助 AI 理解整套 Code Review 方案，判断改动范围，验证改善并保留原有用途。", "domain": "AI Process", "kind": "协作流程", "status": "enabled" }
+{ "name": "维护 Code Review 流程与工具", "purpose": "当用户要调整报告生成条目、改进生成流程、排查报告故障或改变审阅体验时，帮助 AI 理解整套 Code Review 方案，判断改动范围，验证改善并保留原有用途。", "domain": "AI Process", "kind": "协作流程", "status": "disabled" }

@@ -19,11 +19,11 @@ Start-Process -FilePath "app\cli\Knowledge\Create\Create.bat" -ArgumentList '--r
   "purpose": "用途",
   "domain": "通用",
   "kind": "概念澄清",
-  "body": "完整正文",
+  "body": "正文 {{ref:guide}}",
   "references": [
     {"id": "guide", "name": "细则名称", "purpose": "细则用途", "body": "细则正文"}
   ]
 }
 ```
 
-`references`可省略。key和细则id只接受字母、数字、下划线和连字符。重复key、必填字段缺失、正文为空或引用不完整会报错。成功后写`maintenance.jsonl`。
+仅首次创建可提交初始 references 数组，省略表示没有细则。新条目与初始细则一起校验后发布。key 和 id 仅用英文字母、数字、下划线或连字符，避免 Windows 设备名。重复 key 或 id、空正文、缺失引用都会拒绝。维护说明随后通过 Update 指定 scene 为 maintenance 单独写入。

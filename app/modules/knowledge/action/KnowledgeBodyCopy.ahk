@@ -12,6 +12,19 @@ class KnowledgeBodyCopy {
         return this.Compose(key, body, KnowledgeRepository.ListReferences(key))
     }
 
+    static BuildMaintenance(key) {
+        body := KnowledgeRepository.ReadMaintenance(key)
+        if Trim(body, " `t`r`n") = "" {
+            throw Error("维护内容缺失或为空：" key)
+        }
+        text := RegExMatch(body, KnowledgeRepository.RefPattern)
+            ? this.Compose(key, body, KnowledgeRepository.ListReferences(key))
+            : body
+        item := KnowledgeItem.FromDir(KnowledgeRepository.DataRoot "\" key)
+        return text "`n`n---`n`n本内容是知识条目「" item.Name "」（" key "）的维护说明；其使用正文："
+            . KnowledgeRepository.BodyPath(key)
+    }
+
     static Compose(key, body, references) {
         labels := Map()
         out := ""

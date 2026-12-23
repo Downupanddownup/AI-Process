@@ -8,6 +8,7 @@ class KnowledgeItem {
     Kind := ""
     Status := ""
     MergedInto := ""
+    HasMaintenance := false
     HasHidden := false
     HiddenRaw := ""
     Hidden := false
@@ -39,6 +40,7 @@ class KnowledgeItem {
             item.HiddenRaw := _KnowledgeItemStr(data["hidden"])
             item.Hidden := (item.HiddenRaw = "1" || item.HiddenRaw = "true")
         }
+        item.HasMaintenance := FileExist(dir "\maintenance.txt") ? true : false
         return item
     }
 }

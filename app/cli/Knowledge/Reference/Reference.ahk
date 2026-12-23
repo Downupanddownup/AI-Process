@@ -18,15 +18,18 @@ OnError((error, mode) => KnowledgeCli.Fail(OutPath, "脚本异常（第 " error.
 SetTimer((*) => KnowledgeCli.Fail(OutPath, "查询超时"), -60000)
 
 try {
-    key := "", out := ""
+    key := "", out := "", scene := "usage"
     index := 1
     while index <= A_Args.Length {
         option := A_Args[index]
         if (option = "--help" || option = "-h") {
-            KnowledgeCli.Finish(OutPath, "用法：Reference.bat <key> [--out 路径]`n")
+            KnowledgeCli.Finish(OutPath, "用法：Reference.bat <key> [--scene usage|maintenance] [--out 路径]`n")
         } else if option = "--out" {
             index++
             out := KnowledgeCli.RequireValue(A_Args, index, option)
+        } else if option = "--scene" {
+            index++
+            scene := KnowledgeCli.RequireValue(A_Args, index, option)
         } else if SubStr(option, 1, 2) = "--" {
             throw Error("不认识的参数：" option)
         } else if key = "" {
@@ -37,10 +40,10 @@ try {
         index++
     }
     if key = "" {
-        throw Error("缺少知识 key；用法：Reference.bat <key> [--out 路径]")
+        throw Error("缺少知识 key；用法：Reference.bat <key> [--scene usage|maintenance] [--out 路径]")
     }
     OutPath := KnowledgeCli.OutPath(out, "Reference.txt")
-    result := KnowledgeReadService.Reference(key)
+    result := KnowledgeReadService.Reference(key, scene)
     KnowledgeCli.Finish(OutPath, result["text"])
 } catch as e {
     KnowledgeCli.Fail(OutPath, e.Message)

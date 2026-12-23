@@ -71,7 +71,7 @@ class KnowledgeSelfTest {
         this._Expect(problems, invalidRejected, "无效时间必须报错")
 
         try {
-            search := KnowledgeReadService.Search("成本")
+            search := KnowledgeReadService.Search("轮次")
             this._Expect(problems, search["count"] = 1 && search["items"][1]["key"] = "theme_cost_query", "只读服务组合检索错误")
             expectedDisabled := Map()
             for item in KnowledgeRepository.ListItems() {
@@ -101,6 +101,32 @@ class KnowledgeSelfTest {
                 unknownRejected := true
             }
             this._Expect(problems, unknownRejected, "未知知识必须明确报错")
+
+            sceneRejected := false
+            try {
+                KnowledgeReadService.Show("report", "bogus")
+            } catch {
+                sceneRejected := true
+            }
+            this._Expect(problems, sceneRejected, "非法场景必须报错")
+            noMaintenanceRejected := false
+            try {
+                KnowledgeReadService.Show("report", "maintenance")
+            } catch as sceneError {
+                noMaintenanceRejected := InStr(sceneError.Message, "无维护内容") > 0
+            }
+            this._Expect(problems, noMaintenanceRejected, "无维护内容的条目请求维护场景应明确报错")
+            usage := KnowledgeRepository.ReferenceUsage(KnowledgeRepository.DataRoot "\sample")["sample_one"]
+            this._Expect(problems, usage.present && usage.usage.Length && usage.maintenance.Length, "样例细则需覆盖双场景")
+            sampleMaintenance := KnowledgeRepository.RenderMaintenance("sample")
+            this._Expect(problems, InStr(sampleMaintenance, "sample_one\body.md") > 0, "维护内容渲染应解析共用细则")
+            sampleMaintenanceCopy := KnowledgeBodyCopy.BuildMaintenance("sample")
+            this._Expect(problems, InStr(sampleMaintenanceCopy, "细则 1") > 0
+                && InStr(sampleMaintenanceCopy, "使用正文") > 0, "维护复制应附细则并注明使用正文位置")
+            maintenanceReference := KnowledgeReferenceCopy.Build("sample", "maintenance")
+            this._Expect(problems, InStr(maintenanceReference, "（维护）") > 0
+                && InStr(maintenanceReference, "maintenance.txt") > 0
+                && InStr(maintenanceReference, "body.txt") > 0, "维护引用应指向维护文件并带使用正文路径")
         } catch as e {
             problems.Push("只读服务自测异常 / " e.Message)
         }

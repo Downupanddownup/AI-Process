@@ -13,6 +13,7 @@ Start-Process -FilePath "app\cli\Knowledge\Reference\Reference.bat" -ArgumentLis
 ## 参数
 
 - 第一个位置参数：知识key，必填且只能有一个。
+- `--scene usage|maintenance`：生成指向使用正文（默认）还是维护说明的引用。维护场景的引用名称标注「（维护）」，正文路径指向 `maintenance.txt`，文末附使用正文路径；条目无维护内容时返回明确错误。
 - `--out 路径`：指定产物文件。
 - `--help`／`-h`：输出简要用法。
 

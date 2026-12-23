@@ -25,3 +25,8 @@
 {"error":"写后引用缺失：id","keys":["stage_implementation_plan"],"operation":"create","result":"failed","time":"2026-12-23T16:07:51"}
 {"error":"","keys":["stage_implementation_plan"],"operation":"update","result":"applied","time":"2026-12-23T16:08:44"}
 {"error":"","keys":["knowledge_capabilities"],"operation":"update","result":"applied","time":"2026-12-23T16:45:31"}
+{"error":"","keys":["code_review_report"],"operation":"update","result":"applied","time":"2026-12-23T18:04:47"}
+{"error":"","keys":["code_review_maintenance"],"operation":"set_status","result":"applied","time":"2026-12-23T18:04:53"}
+{"error":"","keys":["knowledge_capabilities"],"operation":"update","result":"applied","time":"2026-12-23T18:07:10"}
+{"detail":"usage","error":"","keys":["knowledge_capabilities"],"operation":"update","result":"applied","time":"2026-12-23T19:34:18"}
+{"detail":"maintenance","error":"","keys":["knowledge_capabilities"],"operation":"update","result":"applied","time":"2026-12-23T19:34:19"}

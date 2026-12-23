@@ -4,8 +4,10 @@ class KnowledgeBodyPreview {
     static RetentionHours := 24
     static FilePrefix := "preview-"
 
-    static Create(appRoot, key) {
-        body := KnowledgeBodyCopy.Build(key)
+    static Create(appRoot, key, scene := "usage") {
+        body := scene = "maintenance"
+            ? KnowledgeBodyCopy.BuildMaintenance(key)
+            : KnowledgeBodyCopy.Build(key)
         dir := appRoot "\_tmp\KnowledgePreview"
         DirCreate(dir)
         this._RemoveExpired(dir)

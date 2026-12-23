@@ -15,33 +15,10 @@ class KnowledgeWriteCli {
         return request
     }
 
-    static Execute(operation, request) {
-        switch operation {
-            case "create": return KnowledgeMaintenance.Create(request)
-            case "update": return KnowledgeMaintenance.Update(request)
-            case "merge": return KnowledgeMaintenance.Merge(request)
-            case "set_status": return KnowledgeMaintenance.SetStatus(request)
-            case "delete": return KnowledgeMaintenance.Delete(request)
-            default: throw Error("未知维护操作：" operation)
-        }
-    }
-
-    static RecordFailure(operation, request, message) {
-        keys := []
-        if request is Map {
-            if request.Has("key") {
-                keys.Push(String(request["key"]))
-            }
-            if request.Has("sourceKey") {
-                keys.Push(String(request["sourceKey"]))
-            }
-            if request.Has("targetKey") {
-                keys.Push(String(request["targetKey"]))
-            }
-        }
-        try {
-            KnowledgeMaintenanceLog.Record(operation, keys, "failed", message)
-        }
+    static Record(operation, request, result, message := "") {
+        keys := request.Has("key") ? [request["key"]] : []
+        detail := operation = "update" ? request.Get("scene", "usage") : request.Get("id", "")
+        KnowledgeMaintenanceLog.Record(operation, keys, result, message, detail)
     }
 
     static Run(operation) {
@@ -68,16 +45,24 @@ class KnowledgeWriteCli {
             }
             OutPath := KnowledgeCli.OutPath(out, operation ".txt")
             request := this.LoadRequest(requestPath)
-            files := this.Execute(operation, request)
-            KnowledgeCli.Finish(OutPath, this.SuccessText(operation, files))
+            files := KnowledgeMaintenance.Execute(operation, request)
+            output := this.SuccessText(operation, files)
+            try {
+                this.Record(operation, request, files.Length ? "applied" : "unchanged")
+            } catch as logError {
+                output .= "数据操作已完成，请勿重复执行。维护日志失败：" logError.Message "`n"
+            }
         } catch as e {
-            this.RecordFailure(operation, request, e.Message)
+            try this.Record(operation, request, "failed", e.Message)
             KnowledgeCli.Fail(OutPath, e.Message)
         }
+        KnowledgeCli.Finish(OutPath, output)
     }
 
     static SuccessText(operation, files) {
         text := "OK`n操作：" operation "`n`n实际变化：`n"
+        if !files.Length
+            text .= "没有变化`n"
         for path in files {
             text .= "- " path "`n"
         }

@@ -9,7 +9,7 @@ class KnowledgeMaintenanceLog {
         }
     }
 
-    static Record(operation, keys, result, errorMessage := "") {
+    static Record(operation, keys, result, errorMessage := "", detail := "") {
         event := Map(
             "time", FormatTime(, "yyyy-MM-ddTHH:mm:ss"),
             "operation", operation,
@@ -17,6 +17,8 @@ class KnowledgeMaintenanceLog {
             "result", result,
             "error", errorMessage
         )
+        if detail != ""
+            event["detail"] := detail
         previousMode := JSON.EscapeUnicode
         JSON.EscapeUnicode := false
         line := JSON.Dump(event)

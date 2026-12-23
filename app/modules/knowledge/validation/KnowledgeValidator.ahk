@@ -1,9 +1,10 @@
 #Requires AutoHotkey v2.0
 
 class KnowledgeValidator {
-    static Check(key) {
+    static Check(key, itemDir := "") {
         problems := []
-        itemDir := KnowledgeRepository.DataRoot "\" key
+        if itemDir = ""
+            itemDir := KnowledgeRepository.DataRoot "\" key
         metaPath := itemDir "\meta.json"
         if !FileExist(metaPath) {
             problems.Push(key " / meta.json / 不存在")
@@ -58,32 +59,21 @@ class KnowledgeValidator {
             }
         }
 
-        bodyPath := itemDir "\body.txt"
-        if !FileExist(bodyPath) {
-            problems.Push(key " / body.txt / 不存在")
-        } else if Trim(FileRead(bodyPath, "UTF-8")) = "" {
-            problems.Push(key " / body.txt / 为空")
-        }
-
-        references := KnowledgeRepository.ListReferences(key)
-        for reference in references {
-            if !reference.HasBody {
-                problems.Push(key " / references/" reference.Id " / 缺 body.md")
-                continue
+        try {
+            for ref in KnowledgeRepository.ReferencesIn(itemDir "\references") {
+                if Trim(ref.Name) = "" || Trim(ref.Purpose) = ""
+                    problems.Push(key " / references/" ref.Id " / 缺细则名称或用途")
+                if !ref.HasBody || Trim(ref.Body, " `t`r`n") = ""
+                    problems.Push(key " / references/" ref.Id " / 缺 body.md 或内容为空")
+                if RegExMatch(ref.Body, "\{\{ref:")
+                    problems.Push(key " / references/" ref.Id " / 细则内不得再写 {{ref:}}")
             }
-            if RegExMatch(reference.Body, "\{\{ref:") {
-                problems.Push(key " / references/" reference.Id "/body.md / 细则内不得再写 {{ref:}}")
+            for id, row in KnowledgeRepository.ReferenceUsage(itemDir) {
+                if !row.present
+                    problems.Push(key " / 引用不存在：" id " / " KnowledgeRepository.UsageLocations(row))
             }
-        }
-
-        body := KnowledgeRepository.ReadBody(key)
-        pos := 1
-        while RegExMatch(body, KnowledgeRepository.RefPattern, &match, pos) {
-            id := match[1]
-            if KnowledgeRepository.FindReference(key, id) = "" {
-                problems.Push(key " / body.txt / 引用不存在：" id)
-            }
-            pos := match.Pos + match.Len
+        } catch as e {
+            problems.Push(key " / 无法检查正文或细则：" e.Message)
         }
         return problems
     }
@@ -118,6 +108,11 @@ class KnowledgeValidator {
             KnowledgeCopyLog.ReadEvents()
         } catch as e {
             problems.Push("logs/copies.jsonl / " e.Message)
+        }
+        try {
+            KnowledgeCopyLog.ReadMaintenanceEvents()
+        } catch as e {
+            problems.Push("logs/maintenance_copies.jsonl / " e.Message)
         }
         try {
             KnowledgeMaintenanceLog.ReadEvents()

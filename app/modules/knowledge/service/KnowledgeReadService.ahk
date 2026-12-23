@@ -45,7 +45,8 @@ class KnowledgeReadService {
         )
     }
 
-    static Show(key) {
+    static Show(key, scene := "usage") {
+        KnowledgeRepository.SceneFile(scene)
         item := this._FindUsable(key)
         references := []
         for reference in KnowledgeRepository.ListReferences(item.Key) {
@@ -57,17 +58,32 @@ class KnowledgeReadService {
                 "hasBody", reference.HasBody
             ))
         }
+        if (scene = "maintenance") {
+            if !KnowledgeRepository.HasMaintenance(item.Key) {
+                throw Error("该知识无维护内容：" item.Key)
+            }
+            return Map(
+                "item", this._Summary(item),
+                "scene", scene,
+                "bodyPath", KnowledgeRepository.MaintenancePath(item.Key),
+                "usageBodyPath", KnowledgeRepository.BodyPath(item.Key),
+                "body", KnowledgeRepository.RenderMaintenance(item.Key),
+                "references", references
+            )
+        }
         return Map(
             "item", this._Summary(item),
+            "scene", scene,
             "bodyPath", KnowledgeRepository.BodyPath(item.Key),
             "body", KnowledgeRepository.RenderBody(item.Key),
             "references", references
         )
     }
 
-    static Reference(key) {
+    static Reference(key, scene := "usage") {
+        KnowledgeRepository.SceneFile(scene)
         item := this._FindUsable(key)
-        return Map("item", this._Summary(item), "text", KnowledgeReferenceCopy.Build(item.Key))
+        return Map("item", this._Summary(item), "text", KnowledgeReferenceCopy.Build(item.Key, scene))
     }
 
     static Stats(domain := "", kind := "", status := "enabled") {
@@ -81,7 +97,8 @@ class KnowledgeReadService {
             "purpose", item.Purpose,
             "domain", item.Domain,
             "kind", item.Kind,
-            "status", item.Status
+            "status", item.Status,
+            "hasMaintenance", item.HasMaintenance
         )
         if stats != "" {
             summary["stats"] := KnowledgeCopyStats.ForKey(stats, item.Key)
@@ -109,6 +126,16 @@ class KnowledgeReadService {
             return item
         }
         throw Error("知识不存在：" key)
+    }
+
+    static ReferenceUsage(key, id := "") {
+        item := this._FindUsable(key)
+        rows := KnowledgeRepository.ReferenceUsage(KnowledgeRepository.DataRoot "\" item.Key)
+        if id = ""
+            return rows
+        if !rows.Has(id)
+            throw Error("未找到细则或引用：" id)
+        return Map(id, rows[id])
     }
 
     static _ValidateStatus(status) {

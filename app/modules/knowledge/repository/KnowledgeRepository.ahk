@@ -26,7 +26,15 @@ class KnowledgeRepository {
     }
 
     static BodyPath(key) {
-        return this.DataRoot "\" key "\body.txt"
+        return this.DataRoot "\" key "\" this.SceneFile("usage")
+    }
+
+    static MaintenancePath(key) {
+        return this.DataRoot "\" key "\" this.SceneFile("maintenance")
+    }
+
+    static HasMaintenance(key) {
+        return FileExist(this.MaintenancePath(key)) ? true : false
     }
 
     static ReferencesPath(key) {
@@ -34,17 +42,27 @@ class KnowledgeRepository {
     }
 
     static ReadBody(key) {
-        path := this.BodyPath(key)
+        return this._ReadText(this.BodyPath(key), "知识正文", key)
+    }
+
+    static ReadMaintenance(key) {
+        return this._ReadText(this.MaintenancePath(key), "维护内容", key)
+    }
+
+    static _ReadText(path, label, key) {
         try {
             return FileExist(path) ? FileRead(path, "UTF-8") : ""
         } catch as e {
-            throw Error("读取知识正文失败：" key " / " e.Message)
+            throw Error("读取" label "失败：" key " / " e.Message)
         }
     }
 
     static ListReferences(key) {
+        return this.ReferencesIn(this.ReferencesPath(key))
+    }
+
+    static ReferencesIn(refRoot) {
         references := []
-        refRoot := this.ReferencesPath(key)
         if !DirExist(refRoot) {
             return references
         }
@@ -52,6 +70,51 @@ class KnowledgeRepository {
             references.Push(KnowledgeReference.FromDir(A_LoopFileFullPath))
         }
         return references
+    }
+
+    static SceneFile(scene) {
+        switch scene, false {
+            case "usage": return "body.txt"
+            case "maintenance": return "maintenance.txt"
+            default: throw Error("scene 只接受 usage/maintenance：" scene)
+        }
+    }
+
+    ; 只扫描本条目两份原文，不从渲染后的路径推测引用。
+    static ReferenceUsage(dir) {
+        rows := Map()
+        rows.CaseSense := "Off"
+        for ref in this.ReferencesIn(dir "\references")
+            rows[ref.Id] := {present: ref.HasBody, usage: [], maintenance: []}
+        for scene in ["usage", "maintenance"] {
+            path := dir "\" this.SceneFile(scene)
+            if scene = "maintenance" && !FileExist(path)
+                continue
+            text := FileRead(path, "UTF-8")
+            if Trim(text, " `t`r`n") = ""
+                throw Error("正文为空：" path)
+            Loop Parse, text, "`n", "`r" {
+                lineNumber := A_Index
+                pos := 1
+                while RegExMatch(A_LoopField, this.RefPattern, &match, pos) {
+                    id := match[1]
+                    if !rows.Has(id)
+                        rows[id] := {present: false, usage: [], maintenance: []}
+                    rows[id].%scene%.Push(lineNumber)
+                    pos := match.Pos + match.Len
+                }
+            }
+        }
+        return rows
+    }
+
+    static UsageLocations(row) {
+        result := ""
+        for scene in ["usage", "maintenance"] {
+            for line in row.%scene%
+                result .= (result = "" ? "" : "、") this.SceneFile(scene) ":" line
+        }
+        return result
     }
 
     static FindReference(key, id) {
@@ -64,19 +127,26 @@ class KnowledgeRepository {
     }
 
     static RenderBody(key) {
-        body := this.ReadBody(key)
-        if (body = "") {
+        return this.RenderText(key, this.ReadBody(key))
+    }
+
+    static RenderMaintenance(key) {
+        return this.RenderText(key, this.ReadMaintenance(key))
+    }
+
+    static RenderText(key, text) {
+        if (text = "") {
             return ""
         }
         references := this.ListReferences(key)
         out := ""
         pos := 1
-        while RegExMatch(body, this.RefPattern, &match, pos) {
-            out .= SubStr(body, pos, match.Pos - pos)
+        while RegExMatch(text, this.RefPattern, &match, pos) {
+            out .= SubStr(text, pos, match.Pos - pos)
             out .= this.ResolveReference(references, key, match[1]).Path
             pos := match.Pos + match.Len
         }
-        out .= SubStr(body, pos)
+        out .= SubStr(text, pos)
         return out
     }
 

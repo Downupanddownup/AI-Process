@@ -34,11 +34,11 @@ try {
     text := KnowledgeCli.Header("知识库维护历史")
     text .= "事件数：" events.Length "`n`n"
     if events.Length > 0 {
-        text .= "| 时间 | 操作 | keys | 结果 | 错误 |`n|---|---|---|---|---|`n"
+        text .= "| 时间 | 操作 | 场景或细则 | keys | 结果 | 错误 |`n|---|---|---|---|---|---|`n"
         index := events.Length
         while index >= 1 {
             event := events[index]
-            text .= "| " event["time"] " | " event["operation"] " | " KnowledgeCli.Join(event["keys"])
+            text .= "| " event["time"] " | " event["operation"] " | " KnowledgeCli.Escape(event.Get("detail", "")) " | " KnowledgeCli.Join(event["keys"])
                 . " | " event["result"] " | " KnowledgeCli.Escape(event.Has("error") ? event["error"] : "") " |`n"
             index--
         }

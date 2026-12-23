@@ -70,6 +70,13 @@ if (refuse != "") {
             keys.Push(key)
             try {
                 body := KnowledgeRepository.RenderBody(key)
+                if key = "sample" && !gLegacy {
+                    rendered := KnowledgeRepository.RenderMaintenance(key)
+                    samplePath := gRenderedDir "\sample.maintenance.txt"
+                    if !WriteRaw(samplePath, rendered) || !(ReadRaw(samplePath) == rendered)
+                        || InStr(rendered, "{{ref:") || !InStr(rendered, "sample_one\body.md")
+                        problems.Push("sample / 维护渲染产物不完整")
+                }
             } catch as e {
                 problems.Push(key " / 渲染失败：" e.Message)
                 continue

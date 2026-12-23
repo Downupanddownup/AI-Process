@@ -19,11 +19,15 @@ global KnowledgeCopyBodyButton := ""
 global KnowledgeCopyReferenceButton := ""
 global KnowledgeCloseButton := ""
 global KnowledgeStatus := ""
+global KnowledgeSceneTab := ""
+global KnowledgeScene := "usage"
 global KnowledgeItems := []
 global KnowledgeVisibleItems := []
 global KnowledgeStats := Map()
+global KnowledgeMaintenanceStats := Map()
 global KnowledgeStatsAvailable := true
 global KnowledgeStatsError := ""
+global KnowledgeMaintenanceStatsError := ""
 global KnowledgeCurrentKey := ""
 global KnowledgeCurrentName := ""
 global KnowledgeReferencePaths := []
@@ -60,6 +64,10 @@ CreateKnowledgePanel() {
     global KnowledgePurposeText, KnowledgePreview, KnowledgeReferenceLabel, KnowledgeReferenceList
     global KnowledgeStatsText, KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton
     global KnowledgeCloseButton, KnowledgeStatus
+    global KnowledgeSceneTab, KnowledgeScene
+
+    KnowledgeScene := "usage"
+    KnowledgeFiltersReady := false
 
     area := GetKnowledgeWorkArea()
     KnowledgeGui := Gui("+Resize +AlwaysOnTop", "个人知识库")
@@ -103,14 +111,18 @@ CreateKnowledgePanel() {
     KnowledgeTitle.SetFont("s11 Bold")
     KnowledgePurposeLabel := KnowledgeGui.AddText("x460 y72 w300 h20 cGray", "用途（不随正文复制）")
     KnowledgePurposeText := KnowledgeGui.AddEdit("x460 y94 w300 h54 +ReadOnly +VScroll", "")
-    KnowledgePreview := KnowledgeGui.AddEdit("x460 y156 w300 h240 +ReadOnly +VScroll", "")
+    KnowledgeSceneTab := KnowledgeGui.AddTab3("x460 y156 w300 h26", ["使用", "维护"])
+    KnowledgeSceneTab.OnEvent("Change", OnKnowledgeSceneChange)
+    ; 页签只负责选择场景，预览与公共控件均使用主窗口坐标。
+    KnowledgeSceneTab.UseTab()
+    KnowledgePreview := KnowledgeGui.AddEdit("x464 y186 w292 h226 +ReadOnly +VScroll", "")
     KnowledgeReferenceLabel := KnowledgeGui.AddText("x460 y404 w300 h20 cGray", "参考文档（双击打开）")
     KnowledgeReferenceList := KnowledgeGui.AddListView("x460 y426 w300 h80 -Multi", ["名称", "用途"])
     ApplyDialogListStyle(KnowledgeReferenceList)
     DisableListHeaderSort(KnowledgeReferenceList)
     KnowledgeReferenceList.OnEvent("DoubleClick", OnKnowledgeReferenceDoubleClick)
 
-    KnowledgeStatsText := KnowledgeGui.AddText("xm y+12 w400 h22 cGray", "")
+    KnowledgeStatsText := KnowledgeGui.AddText("xm y+12 w400 h44 cGray", "")
     KnowledgeCopyBodyButton := KnowledgeGui.AddButton("xm y+34 w92 h28", "复制正文")
     KnowledgeCopyBodyButton.OnEvent("Click", CopyKnowledgeBody)
     KnowledgeCopyReferenceButton := KnowledgeGui.AddButton("x+8 yp w92 h28", "复制引用")
@@ -142,6 +154,7 @@ LayoutKnowledgePanel(width, height) {
     global KnowledgeReferenceLabel, KnowledgeReferenceList
     global KnowledgeStatsText, KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton
     global KnowledgeCloseButton, KnowledgeStatus
+    global KnowledgeSceneTab
     if !GuiAlive(KnowledgeGui) {
         return
     }
@@ -156,7 +169,7 @@ LayoutKnowledgePanel(width, height) {
     KnowledgeResultText.Move(margin, 46, width - 24, 20)
 
     contentY := 72
-    bottomHeight := 70
+    bottomHeight := 96
     contentHeight := Max(220, height - contentY - bottomHeight - 12)
     leftWidth := Max(300, Floor((width - 36) * 0.44))
     rightX := margin + leftWidth + 12
@@ -177,14 +190,14 @@ LayoutKnowledgePanel(width, height) {
     KnowledgeReferenceList.ModifyCol(2, Floor((rightWidth - 20) * 0.62))
 
     bottomY := height - 60
-    KnowledgeStatsText.Move(margin, bottomY - 24, leftWidth, 20)
+    KnowledgeStatsText.Move(margin, bottomY - 48, width - 24, 44)
     KnowledgeCopyBodyButton.Move(margin, bottomY, 92, 28)
     KnowledgeCopyReferenceButton.Move(margin + 100, bottomY, 92, 28)
     KnowledgePreviewButton.Move(margin + 200, bottomY, 92, 28)
     KnowledgeCloseButton.Move(width - 88, bottomY, 76, 28)
     KnowledgeStatus.Move(margin + 300, bottomY + 5, width - 420, 20)
 
-    for ctrl in [KnowledgeReferenceLabel,
+    for ctrl in [KnowledgeReferenceLabel, KnowledgeSceneTab,
         KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton, KnowledgePreviewButton, KnowledgeCloseButton] {
         ctrl.Redraw()
     }
@@ -192,14 +205,14 @@ LayoutKnowledgePanel(width, height) {
 
 LayoutKnowledgePreview() {
     global KnowledgeList, KnowledgeTitle, KnowledgePurposeLabel, KnowledgePurposeText
-    global KnowledgePreview, KnowledgeReferenceLabel
+    global KnowledgePreview, KnowledgeReferenceLabel, KnowledgeSceneTab
     KnowledgeList.GetPos(, &top)
     KnowledgeReferenceLabel.GetPos(&x, &refY, &w)
     ; 先确定宽度，再由编辑框按实际字体计算折行数。极长标题仍可在框内滚动。
     KnowledgeTitle.Move(x, top, w)
     lines := SendMessage(0xBA, 0, 0, KnowledgeTitle.Hwnd) ; EM_GETLINECOUNT
     purposeHeight := 84
-    minPreviewHeight := 100
+    minPreviewHeight := 120
     maxTitleHeight := refY - top - 4 - purposeHeight - minPreviewHeight - 8
     titleHeight := Min(20 * lines + 4, Max(24, maxTitleHeight))
     KnowledgeTitle.Move(,,, titleHeight)
@@ -207,9 +220,12 @@ LayoutKnowledgePreview() {
     KnowledgePurposeLabel.Move(x, purposeY, w, 20)
     KnowledgePurposeText.Move(x, purposeY + 22, w, 54)
     previewY := purposeY + purposeHeight
-    KnowledgePreview.Move(x, previewY, w, refY - previewY - 8)
+    tabHeight := Max(minPreviewHeight, refY - previewY - 8)
+    KnowledgeSceneTab.Move(x, previewY, w, 26)
+    KnowledgePreview.Move(x, previewY + 26, w, tabHeight - 26)
     KnowledgeTitle.Redraw()
     KnowledgePurposeLabel.Redraw()
+    KnowledgeSceneTab.Redraw()
 }
 
 RefreshKnowledgePanel() {
@@ -284,7 +300,7 @@ ApplyKnowledgeFilters() {
         stats := KnowledgeCopyStats.ForKey(KnowledgeStats, item.Key)
         recent := KnowledgeStatsAvailable ? stats["copiesLast30Days"] : "—"
         total := KnowledgeStatsAvailable ? stats["totalCopies"] : "—"
-        KnowledgeList.Add(, item.Name, item.Domain, item.Kind, recent, total)
+        KnowledgeList.Add(, (item.HasMaintenance ? "【有维护】" : "") item.Name, item.Domain, item.Kind, recent, total)
     }
     KnowledgeResultText.Text := KnowledgeStatsAvailable
         ? "匹配 " KnowledgeVisibleItems.Length " 条（统计自复制日志启用后）"
@@ -312,8 +328,14 @@ OnKnowledgeItemSelect(ctrl, row, selected) {
     }
 }
 
+OnKnowledgeSceneChange(*) {
+    global KnowledgeSceneTab, KnowledgeScene
+    KnowledgeScene := (KnowledgeSceneTab.Value = 2) ? "maintenance" : "usage"
+    UpdateKnowledgePreview()
+}
+
 OnKnowledgeItemDoubleClick(ctrl, row, *) {
-    if row > 0 {
+    if row > 0 && row = ctrl.GetNext() && KnowledgeCopyBodyButton.Enabled {
         CopyKnowledgeBody()
     }
 }
@@ -321,7 +343,8 @@ OnKnowledgeItemDoubleClick(ctrl, row, *) {
 UpdateKnowledgePreview() {
     global KnowledgeTitle, KnowledgePreviewButton
     global KnowledgeList, KnowledgeVisibleItems, KnowledgeCurrentKey, KnowledgeCurrentName
-    global KnowledgePurposeText, KnowledgePreview
+    global KnowledgePurposeText, KnowledgePreview, KnowledgeScene
+    global KnowledgeCopyBodyButton, KnowledgeCopyReferenceButton
     row := KnowledgeList.GetNext(0)
     if row = 0 || row > KnowledgeVisibleItems.Length {
         ClearKnowledgeSelection("请选择知识")
@@ -329,7 +352,14 @@ UpdateKnowledgePreview() {
     }
     item := KnowledgeVisibleItems[row]
     try {
-        previewBody := KnowledgeRepository.RenderBody(item.Key)
+        hasMaintenance := item.HasMaintenance
+        if (KnowledgeScene = "maintenance" && !hasMaintenance) {
+            previewBody := "该条目暂无维护内容"
+        } else {
+            previewBody := KnowledgeScene = "maintenance"
+                ? KnowledgeRepository.RenderMaintenance(item.Key)
+                : KnowledgeRepository.RenderBody(item.Key)
+        }
         KnowledgeCurrentKey := item.Key
         KnowledgeCurrentName := item.Name
         KnowledgeTitle.Value := item.Name
@@ -338,9 +368,10 @@ UpdateKnowledgePreview() {
         KnowledgePreview.Value := previewBody
         RefreshKnowledgeReferences(item.Key)
         RefreshKnowledgeSelectionStats(item.Key)
-        KnowledgeCopyBodyButton.Enabled := true
-        KnowledgeCopyReferenceButton.Enabled := true
-        KnowledgePreviewButton.Enabled := true
+        actionsEnabled := KnowledgeScene = "usage" || hasMaintenance
+        KnowledgeCopyBodyButton.Enabled := actionsEnabled
+        KnowledgeCopyReferenceButton.Enabled := actionsEnabled
+        KnowledgePreviewButton.Enabled := actionsEnabled
         KnowledgeStatus.Text := ""
     } catch as e {
         ClearKnowledgeSelection("预览失败：" e.Message)
@@ -348,14 +379,16 @@ UpdateKnowledgePreview() {
 }
 
 RefreshKnowledgeSelectionStats(key) {
-    global KnowledgeStatsText, KnowledgeStatsAvailable
-    if !KnowledgeStatsAvailable {
-        KnowledgeStatsText.Text := "复制统计不可用：" KnowledgeStatsError
-        return
-    }
-    stats := KnowledgeCopyStats.ForKey(KnowledgeStats, key)
-    last := stats["lastCopiedAt"] != "" ? stats["lastCopiedAt"] : "记录期内无复制"
-    KnowledgeStatsText.Text := "最近复制：" last
+    KnowledgeStatsText.Text := "使用复制：" KnowledgeStatsLine(KnowledgeStats, key, KnowledgeStatsError)
+        . "`n维护复制：" KnowledgeStatsLine(KnowledgeMaintenanceStats, key, KnowledgeMaintenanceStatsError)
+}
+
+KnowledgeStatsLine(totals, key, failure) {
+    if failure != ""
+        return "统计不可用：" failure
+    data := KnowledgeCopyStats.ForKey(totals, key)
+    return "近30天 " data["copiesLast30Days"] "，累计 " data["totalCopies"]
+        . "，最近 " (data["lastCopiedAt"] != "" ? data["lastCopiedAt"] : "记录期内无复制")
 }
 
 RefreshKnowledgeReferences(key) {
@@ -392,54 +425,64 @@ ClearKnowledgeSelection(message := "") {
 }
 
 PreviewKnowledgeBody(*) {
-    global AppRoot, KnowledgeCurrentKey, KnowledgeStatus
-    if KnowledgeCurrentKey = "" {
+    global AppRoot, KnowledgeCurrentKey, KnowledgeStatus, KnowledgeScene
+    if KnowledgeCurrentKey = "" || !KnowledgePreviewButton.Enabled {
         return
     }
     try {
-        path := KnowledgeBodyPreview.Create(AppRoot, KnowledgeCurrentKey)
+        path := KnowledgeBodyPreview.Create(AppRoot, KnowledgeCurrentKey, KnowledgeScene)
         KnowledgeStatus.Text := ""
         EditorOpener.Open(path)
     } catch as e {
-        KnowledgeStatus.Text := "正文预览失败：" e.Message
+        KnowledgeStatus.Text := (KnowledgeScene = "maintenance" ? "维护正文预览失败：" : "正文预览失败：") e.Message
     }
 }
 
 CopyKnowledgeBody(*) {
-    global KnowledgeCurrentKey, KnowledgeCurrentName
-    if KnowledgeCurrentKey = "" {
+    global KnowledgeCurrentKey, KnowledgeCurrentName, KnowledgeScene
+    if KnowledgeCurrentKey = "" || !KnowledgePreviewButton.Enabled {
         return
     }
+    maintenance := KnowledgeScene = "maintenance"
     try {
-        A_Clipboard := KnowledgeBodyCopy.Build(KnowledgeCurrentKey)
-        logError := RecordKnowledgeCopy(KnowledgeCurrentKey, "copy_body")
+        A_Clipboard := maintenance
+            ? KnowledgeBodyCopy.BuildMaintenance(KnowledgeCurrentKey)
+            : KnowledgeBodyCopy.Build(KnowledgeCurrentKey)
+        logError := RecordKnowledgeCopy(KnowledgeCurrentKey, "copy_body", maintenance)
+        label := maintenance ? "已复制维护正文：" : "已复制正文："
         KnowledgeStatus.Text := logError = ""
-            ? "已复制正文：" KnowledgeCurrentName
-            : "已复制正文；日志写入失败：" logError
+            ? label KnowledgeCurrentName
+            : label KnowledgeCurrentName "；日志写入失败：" logError
     } catch as e {
-        KnowledgeStatus.Text := "正文复制失败：" e.Message
+        KnowledgeStatus.Text := (maintenance ? "维护正文复制失败：" : "正文复制失败：") e.Message
     }
 }
 
 CopyKnowledgeReference(*) {
-    global KnowledgeCurrentKey, KnowledgeCurrentName
-    if KnowledgeCurrentKey = "" {
+    global KnowledgeCurrentKey, KnowledgeCurrentName, KnowledgeScene
+    if KnowledgeCurrentKey = "" || !KnowledgePreviewButton.Enabled {
         return
     }
+    maintenance := KnowledgeScene = "maintenance"
     try {
-        A_Clipboard := KnowledgeReferenceCopy.Build(KnowledgeCurrentKey)
-        logError := RecordKnowledgeCopy(KnowledgeCurrentKey, "copy_reference")
+        A_Clipboard := KnowledgeReferenceCopy.Build(KnowledgeCurrentKey, KnowledgeScene)
+        logError := RecordKnowledgeCopy(KnowledgeCurrentKey, "copy_reference", maintenance)
+        label := maintenance ? "已复制维护引用：" : "已复制引用："
         KnowledgeStatus.Text := logError = ""
-            ? "已复制引用：" KnowledgeCurrentName
-            : "已复制引用；日志写入失败：" logError
+            ? label KnowledgeCurrentName
+            : label KnowledgeCurrentName "；日志写入失败：" logError
     } catch as e {
-        KnowledgeStatus.Text := "引用复制失败：" e.Message
+        KnowledgeStatus.Text := (maintenance ? "维护引用复制失败：" : "引用复制失败：") e.Message
     }
 }
 
-RecordKnowledgeCopy(key, action) {
+RecordKnowledgeCopy(key, action, maintenance := false) {
     try {
-        KnowledgeCopyLog.Record(key, action)
+        if maintenance {
+            KnowledgeCopyLog.RecordMaintenance(key, action)
+        } else {
+            KnowledgeCopyLog.Record(key, action)
+        }
     } catch as e {
         LogError("知识复制日志写入失败：" e.Message)
         return e.Message
@@ -450,15 +493,21 @@ RecordKnowledgeCopy(key, action) {
 }
 
 ReloadKnowledgeStats() {
-    global KnowledgeStats, KnowledgeStatsAvailable, KnowledgeStatsError
+    global KnowledgeStats, KnowledgeMaintenanceStats, KnowledgeStatsAvailable
+    global KnowledgeStatsError, KnowledgeMaintenanceStatsError
+    KnowledgeStats := LoadKnowledgeStats(false, &KnowledgeStatsError)
+    KnowledgeMaintenanceStats := LoadKnowledgeStats(true, &KnowledgeMaintenanceStatsError)
+    KnowledgeStatsAvailable := KnowledgeStatsError = ""
+}
+
+LoadKnowledgeStats(maintenance, &failure) {
+    failure := ""
     try {
-        KnowledgeStats := KnowledgeCopyStats.Calculate(KnowledgeCopyLog.ReadEvents())
-        KnowledgeStatsAvailable := true
-        KnowledgeStatsError := ""
+        events := maintenance ? KnowledgeCopyLog.ReadMaintenanceEvents() : KnowledgeCopyLog.ReadEvents()
+        return KnowledgeCopyStats.Calculate(events)
     } catch as e {
-        KnowledgeStats := Map()
-        KnowledgeStatsAvailable := false
-        KnowledgeStatsError := e.Message
+        failure := e.Message
+        return Map()
     }
 }
 

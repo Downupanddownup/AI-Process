@@ -1,15 +1,19 @@
-# 修改知识（Update）
+# 写入单个场景正文（Update）
 
-按完整目标内容修改一条已有知识。调用即写入，AI必须先在对话中展示目标内容并取得执行指令。
+scene 省略时写 usage，maintenance 用于新增或更新维护说明。body 是该场景完整非空正文。不得附带 maintenance、references 或公共信息。新引用先用 CreateReference 建好。删除维护内容另用 RemoveMaintenance。
 
-## 调用
+调用即执行。先展示变更并取得用户执行指令。将以下示例按实际情况改写为 UTF-8 JSON。
 
-```powershell
-Start-Process -FilePath "app\cli\Knowledge\Update\Update.bat" -ArgumentList '--request','C:\Temp\update.json' -WindowStyle Hidden -Wait
+```json
+{
+  "key": "example_key",
+  "scene": "maintenance",
+  "body": "这条知识的价值与修改规则。"
+}
 ```
 
-`--out 路径`可指定结果文件，默认`%TEMP%\AIProcess-Knowledge\update.txt`。
+```powershell
+app\cli\Knowledge\Update\Update.bat --request C:\Temp\request.json --out C:\Temp\result.txt
+```
 
-请求字段与Create相同：`key/name/purpose/domain/kind/body/references`。key必须已存在；现有`status`和`mergedInto`保留，状态修改请使用SetStatus。`references`是完整目标集合，省略的既有细则会被删除，AI应在调用前向用户说明这一影响。
-
-只校验JSON、必填字段、目标存在及写后文件完整性。成功后写`maintenance.jsonl`。
+检查退出码、结果文件中的实际变化和 History。若提示已生效但日志失败，先复核文件，不要重复提交。
