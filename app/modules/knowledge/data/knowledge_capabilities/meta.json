@@ -1,7 +1,1 @@
-{
-  "name": "知识库元能力",
-  "purpose": "理解个人知识库的价值与收录标准，指导AI检索和使用知识，并按用户决策完成知识维护与历史追溯",
-  "domain": "AI Process",
-  "kind": "技能",
-  "status": "enabled"
-}
+{ "name": "知识库元能力", "purpose": "理解个人知识库的价值与收录标准，指导AI检索和使用知识，并按用户决策完成知识维护与历史追溯", "domain": "AI Process", "kind": "技能", "status": "enabled" }
