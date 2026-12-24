@@ -24,6 +24,7 @@ global KnowledgeScene := "usage"
 global KnowledgeItems := []
 global KnowledgeVisibleItems := []
 global KnowledgeStats := Map()
+global KnowledgeUpdateTimes := Map()
 global KnowledgeMaintenanceStats := Map()
 global KnowledgeStatsAvailable := true
 global KnowledgeStatsError := ""
@@ -229,7 +230,13 @@ LayoutKnowledgePreview() {
 }
 
 RefreshKnowledgePanel() {
-    global KnowledgeItems
+    global KnowledgeItems, KnowledgeUpdateTimes
+    try {
+        KnowledgeUpdateTimes := KnowledgeQuery.ContentUpdateTimes(KnowledgeMaintenanceLog.ReadEvents())
+    } catch as e {
+        KnowledgeUpdateTimes := Map()
+        LogError("知识维护时间不可用，跳过更新时间排序：" e.Message)
+    }
     try {
         KnowledgeItems := KnowledgeRepository.ListItems()
         RefreshKnowledgeFilterValues()
@@ -295,6 +302,7 @@ ApplyKnowledgeFilters() {
         KnowledgeDomainCombo.Text = "全部" ? "" : KnowledgeDomainCombo.Text,
         KnowledgeKindCombo.Text = "全部" ? "" : KnowledgeKindCombo.Text
     )
+    KnowledgeQuery.SortForPanel(KnowledgeVisibleItems, KnowledgeStats, KnowledgeUpdateTimes)
     KnowledgeList.Delete()
     for item in KnowledgeVisibleItems {
         stats := KnowledgeCopyStats.ForKey(KnowledgeStats, item.Key)
@@ -302,9 +310,7 @@ ApplyKnowledgeFilters() {
         total := KnowledgeStatsAvailable ? stats["totalCopies"] : "—"
         KnowledgeList.Add(, (item.HasMaintenance ? "【有维护】" : "") item.Name, item.Domain, item.Kind, recent, total)
     }
-    KnowledgeResultText.Text := KnowledgeStatsAvailable
-        ? "匹配 " KnowledgeVisibleItems.Length " 条（统计自复制日志启用后）"
-        : "匹配 " KnowledgeVisibleItems.Length " 条（复制统计暂不可用）"
+    RefreshKnowledgeResultText()
     if KnowledgeVisibleItems.Length = 0 {
         ClearKnowledgeSelection("没有匹配的知识")
         return
@@ -318,6 +324,12 @@ ApplyKnowledgeFilters() {
     }
     KnowledgeList.Modify(selectedRow, "Select Focus")
     UpdateKnowledgePreview()
+}
+
+RefreshKnowledgeResultText() {
+    KnowledgeResultText.Text := KnowledgeStatsAvailable
+        ? "匹配 " KnowledgeVisibleItems.Length " 条（统计自复制日志启用后）"
+        : "匹配 " KnowledgeVisibleItems.Length " 条（复制统计暂不可用）"
 }
 
 OnKnowledgeItemSelect(ctrl, row, selected) {
@@ -489,8 +501,15 @@ RecordKnowledgeCopy(key, action, maintenance := false) {
         LogError("知识复制日志写入失败：" e.Message)
         return e.Message
     }
+    ; 复制后刷新数字，下一次打开或筛选再排序，避免鼠标下的条目移位。
     ReloadKnowledgeStats()
-    ApplyKnowledgeFilters()
+    RefreshKnowledgeResultText()
+    for row, item in KnowledgeVisibleItems {
+        stats := KnowledgeCopyStats.ForKey(KnowledgeStats, item.Key)
+        KnowledgeList.Modify(row, "Col4", KnowledgeStatsAvailable ? stats["copiesLast30Days"] : "—",
+            KnowledgeStatsAvailable ? stats["totalCopies"] : "—")
+    }
+    RefreshKnowledgeSelectionStats(key)
     return ""
 }
 

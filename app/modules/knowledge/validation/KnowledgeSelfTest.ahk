@@ -4,6 +4,7 @@ class KnowledgeSelfTest {
     static Run() {
         problems := []
         this._CheckBodyCopy(problems)
+        this._CheckPanelOrder(problems)
         general := KnowledgeItem()
         general.Key := "general"
         general.Name := "Alpha Report"
@@ -131,6 +132,32 @@ class KnowledgeSelfTest {
             problems.Push("只读服务自测异常 / " e.Message)
         }
         return problems
+    }
+
+    static _CheckPanelOrder(problems) {
+        events := []
+        add := (key, day, op, result) => events.Push(Map("keys", [key], "time",
+            "2026-12-" day "T10:00:00", "operation", op, "result", result))
+        add("a", "13", "create", "applied")
+        add("b", "15", "update_reference", "applied")
+        add("b", "12", "update", "applied")
+        add("a", "18", "update_meta", "failed")
+        add("a", "19", "update", "unchanged")
+        add("a", "20", "set_status", "applied")
+        times := KnowledgeQuery.ContentUpdateTimes(events)
+        stats := Map("a", Map("copiesLast30Days", 2), "b", Map("copiesLast30Days", 2),
+            "c", Map("copiesLast30Days", 10))
+        items := [{Key:"e", Name:"Z"}, {Key:"d", Name:"Z"}, {Key:"a", Name:"A"},
+            {Key:"b", Name:"B"}, {Key:"c", Name:"C"}]
+        KnowledgeQuery.SortForPanel(items, stats, times)
+        order := ""
+        for item in items
+            order .= item.Key
+        this._Expect(problems, order = "cbade", "F5 次数、有效更新时间或同名顺序错误")
+        KnowledgeQuery.SortForPanel(items, Map(), times)
+        this._Expect(problems, items[1].Key = "b" && items[2].Key = "a", "统计缺失应按更新时间排列")
+        KnowledgeQuery.SortForPanel(items, Map(), Map())
+        this._Expect(problems, items[1].Key = "a" && items[2].Key = "b", "无时间和统计应按名称排列")
     }
 
     static _CheckBodyCopy(problems) {

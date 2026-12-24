@@ -38,3 +38,4 @@
 {"error":"","keys":["project_map"],"operation":"create","result":"applied","time":"2026-12-25T00:40:25"}
 {"detail":"maintenance","error":"","keys":["project_map"],"operation":"update","result":"applied","time":"2026-12-25T00:40:25"}
 {"error":"","keys":["business_intent_assetization"],"operation":"set_status","result":"applied","time":"2026-12-25T00:40:46"}
+{"detail":"maintenance_writing_guide","error":"","keys":["knowledge_capabilities"],"operation":"update_reference","result":"applied","time":"2026-12-25T00:57:31"}
